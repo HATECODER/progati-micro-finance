@@ -1,0 +1,107 @@
+# PROGOTI — Security Audit & Hardening Report
+
+**Date:** 2026-12-09 · **Scope:** whole repository (Express API, React client, config, dependencies)
+**Method:** full static review of the server and client code, then live exploit scripts against a running
+server, run once before and once after the fixes. Regression tests are in `tests/security.test.ts` and `tests/finance.test.ts`.
+
+## Results
+
+| # | Finding | Severity | Before (live PoC) | After |
+|---|---|---|---|---|
+| 1 | Passwordless login: `POST /api/public/login {"userId":"usr-4"}` or `{}` returned a token for any user in any tenant | Critical | Confirmed: took over Digonto ADMIN, read member NIDs | Fixed: email + scrypt password; generic 401 |
+| 2 | `GET /api/public/orgs` listed every user's email/role/org with no auth | Critical | Confirmed: 4 accounts across 2 tenants | Fixed: removed. `/api/public/config` lists demo accounts only when `DEMO_MODE=true` |
+| 3 | Static backdoor session token `demo-progoti-manager` seeded at boot | Critical | Confirmed: 200 as branch manager | Fixed: removed; tokens are 256-bit random |
+| 4 | No role enforcement | High | Confirmed: field officer disbursed ৳5,00,000 at 0%, posted a ৳99,99,999 expense, suspended a member | Fixed: permission matrix (`src/server/security.ts`) + branch scoping for non-admins |
+| 5 | External-token fallback mapped unknown identities to `users[0]` and trusted the token's `orgId` claim | High | Code review (verifier not wired by default) | Fixed: must match a local user by email; org/role come only from the local record |
+| 6 | Ledger accepted another tenant's `branchId` and any `entryDate` string | High | Confirmed: `"1999-01-01; DROP"` stored | Fixed: branch must be in scope; ISO date, not future, ≤ 90 days back; direction derived from category |
+| 7 | No idempotency, so retries and double-clicks posted twice | High | Confirmed: same deposit posted twice | Fixed: `Idempotency-Key` required on all money POSTs; duplicates replay the first result |
+| 8 | CSV/formula injection in ledger export | High | Confirmed: `=HYPERLINK(...)` exported raw | Fixed: `src/shared/csv.ts` neutralises `= + - @ TAB CR`, escapes quotes, adds UTF-8 BOM |
+| 9 | Sessions never expired; no per-user cap | Medium | Confirmed | Fixed: 2 h idle / 12 h absolute, max 5 per user, periodic sweep, logout-all |
+| 10 | Rate-limit bypass with a spoofed `X-Forwarded-For` (`trust proxy` always on); limiter memory grows without limit | Medium | Confirmed: 50/50 spoofed requests got through after a 429 | Fixed: proxy trusted only via `TRUST_PROXY`; bounded limiter; login lockout (5 failures per account+IP, 30 attempts per IP, per 15 min) |
+| 11 | Missing CSP / X-Frame-Options / HSTS; `X-Powered-By` exposed | Medium | Confirmed | Fixed: strict CSP (prod pages + all API responses), `frame-ancestors 'none'`, HSTS in prod, `no-store` on API |
+| 12 | 10 MB JSON bodies accepted unauthenticated | Medium | Confirmed: 9 MB parsed | Fixed: 100 KB limit, returns 413 |
+| 13 | Full NID shown to every role and searchable by NID | Medium | Confirmed | Fixed: NID masked (`•••••••••1203`) for field officer/accountant; NID search only for admin/manager |
+| 14 | Loans to suspended members; a ৳1 payment counted as a full installment and advanced the due date | Medium | Confirmed | Fixed: ACTIVE members only; installments counted by money received; overpayment rejected |
+| 15 | Vite dev `allowedHosts: true` (DNS-rebinding exposure) | Low | Code review | Fixed |
+| 16 | No `.gitignore`, no lockfile; `package.json` uninstallable (esbuild/vite conflict) | Low | Confirmed | Fixed |
+| 17 | 4 high + 4 moderate npm advisories, all from unused `firebase`/`firebase-admin` and `drizzle-kit` | Low | `npm audit` | Fixed: unused deps removed; `npm audit --omit=dev` = 0. 4 moderate remain in dev-only `drizzle-kit` |
+| 18 | No global error handler | Low | Code review | Fixed: JSON 400/413/500, no stack traces |
+
+Also added:
+- An append-only **audit log** covering logins (including failures), logouts, and every member, loan, savings, ledger and samity change. Admins and managers can read it at `GET /api/audit`.
+- **Integer-taka** validation on all amounts.
+- **Sequential per-organization receipt and loan codes**, replacing `Math.random()`.
+- **Duplicate-NID** rejection and a **savings lien**: 10% of outstanding loans must stay in savings.
+- **Overdue status computed from the due date** instead of fixed seed values.
+- A **dashboard trend chart computed from the ledger** instead of hardcoded numbers.
+
+## Permission matrix
+
+| Action | ADMIN | BRANCH_MANAGER | FIELD_OFFICER | ACCOUNTANT |
+|---|:-:|:-:|:-:|:-:|
+| View data | whole org | own branch | own branch | own branch |
+| Register member | ✓ | ✓ | ✓ | |
+| Edit / suspend member, view full NID | ✓ | ✓ | | |
+| Disburse loan | ✓ | ✓ | | |
+| Collect installment | ✓ | ✓ | ✓ | |
+| Savings deposit | ✓ | ✓ | ✓ | ✓ |
+| Savings withdrawal | ✓ | ✓ | | ✓ |
+| Expense / income ledger entry | ✓ | ✓ | | ✓ |
+| Create samity, view audit log | ✓ | ✓ | | |
+| Submit collection sheet | ✓ | ✓ | ✓ | |
+| View SMS log | whole org | own branch | | |
+| Create loan product | ✓ | | | |
+| MIS / financial reports | ✓ | ✓ | | ✓ |
+
+## Known residual risks
+
+1. **User management is missing.** Users can't be created or have their passwords reset in the app yet; seeded users get `DEMO_PASSWORD` or `SEED_USER_PASSWORD` on first seed.
+2. **The session token is kept in `localStorage`.** Sessions are stored server-side as SHA-256 hashes, and the CSP limits XSS risk, but an httpOnly `SameSite=Strict` cookie plus a CSRF token would be stronger.
+3. **No MFA or OTP yet.** It's recommended for admins and managers.
+4. **Login rate limits are per process.** Use a shared store such as Redis when running more than one instance. Idempotency keys and sessions are already in the database.
+5. **Development mode sends no page CSP**, because Vite needs inline scripts. Production is covered.
+6. **4 moderate advisories remain in dev-only `drizzle-kit`** (an esbuild dev-server issue). `npm audit --omit=dev` is clean.
+
+**Resolved in Phase 2:**
+- Data now lives in PostgreSQL, with migrations.
+- Each money operation is a single database transaction with row locks; it writes the cash book, journal and audit row together.
+- Idempotency keys and sessions persist across restarts and instances.
+
+**Phase 3 security notes:**
+- **Collection sheets** run in a single transaction: a bad entry rolls back the whole batch. They require an Idempotency-Key, so an offline retry replays the first result instead of posting twice. Each entry is checked against the samity and the loan's owner.
+- **Offline queue:** queued submissions are tied to the officer who collected them, and only that officer's session can send them. A second user on the same device can't post them under their own name. Cached collection sheets and the session snapshot are cleared on logout and on session expiry. The queue itself is kept, because it holds unsent cash, and logging out with a non-empty queue asks for confirmation. **Residual risk:** localStorage is not encrypted. A lost, unlocked phone exposes the cached sheet (names, balances, masked NID). Require device screen locks under MDM policy.
+- **Service worker** never caches `/api/*` responses. It only serves the app shell and hashed assets.
+- **SMS:** phone numbers are masked in the log for users without `member:viewPii`, and the log is branch-scoped for managers. Gateway credentials live only in environment variables. Message bodies contain the amount, receipt number and outstanding balance, but no NID. Members can opt out.
+- **Receipts** are looked up within the user's org and branch scope; other receipt numbers return 404.
+- **APR disclosure:** flat-rate products are converted to an effective annual rate (IRR). Disbursement above 24% is **warned but not blocked**. Decide whether to enforce this once the applicable MRA ceiling is confirmed.
+
+**Phase 3 attack pass** (`tests/attack-phase3.test.ts`, 33 attacks):
+- **Fixed — idempotency key reuse with a different body.** Reusing a key with different amounts returned the first result as a new 201 and never posted the new amounts, so a client could show "posted" for money that wasn't. Keys now store a SHA-256 hash of the request body, and a mismatch returns 422 (migration `0002`).
+- **Held:**
+  - cross-organisation and cross-branch access to sheets, receipts, the SMS log and the MIS report;
+  - a foreign member, loan or product inside one's own samity;
+  - negative, fractional, string, null and huge amounts;
+  - overpayment, including splitting it across two entries in one batch;
+  - paying a completed loan;
+  - empty, all-zero and over-300-entry batches;
+  - smuggling a collector name or date;
+  - concurrent duplicate submissions (exactly one posts);
+  - malformed keys, injection in receipt numbers, the SMS `limit` parameter, bad date ranges;
+  - product rate override, and access by role.
+
+**Simulated pilot** (`tests/pilot.test.ts`): 8 weeks, 2 samities, 16 meetings and 124 receipts. Members include on-time payers, partial payers, skippers and a defaulter. It also covers offline retries, withdrawals against the lien and office expenses. Every simulated day, the following must match an independent model of every taka moved:
+- trial balance and balance sheet;
+- cash, loans receivable and service-charge income;
+- each loan's paid amount and each member's savings;
+- overdue status against days past due, and PAR.
+
+At the end it also checks every receipt, SMS receipt and skip counts, reminder dedupe, and the MIS figures. It found one bug: the reminder job's reported count included duplicates and opted-out members. The messages themselves were deduplicated correctly; the count is now fixed.
+
+## How to re-verify
+
+```bash
+npm install
+npm run lint        # tsc --noEmit
+npm test            # 103 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, 8-week pilot
+npm audit --omit=dev
+```

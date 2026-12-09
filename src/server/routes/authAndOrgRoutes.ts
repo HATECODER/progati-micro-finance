@@ -1,0 +1,181 @@
+import express from 'express';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { getDb } from '../db/client.ts';
+import { auditLog, branches, organizations, samities, users } from '../db/schema.ts';
+import { toAuthUser } from '../db/repo.ts';
+import { ah, makeId, scopeWhere } from '../db/util.ts';
+import { addSession, revokeSession, revokeUserSessions } from '../middleware/auth.ts';
+import { WindowCounter } from '../middleware/rateLimit.ts';
+import { audit } from '../audit.ts';
+import { clientIp, config, newSessionToken, requirePermission, verifyPassword } from '../security.ts';
+import type { AuthUser, PublicConfig } from '../../shared/types.ts';
+
+const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  password: z.string().min(1).max(256),
+});
+
+const createSamitySchema = z.object({
+  branchId: z.string().min(1).max(64),
+  name: z.string().trim().min(2).max(120),
+  nameBn: z.string().trim().min(2).max(120),
+  meetingDay: z.string().trim().min(2).max(60),
+  fieldOfficerName: z.string().trim().min(2).max(80),
+  village: z.string().trim().min(2).max(120),
+});
+
+async function sessionPayload(user: AuthUser) {
+  const db = getDb();
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, user.orgId));
+  const branchRows = await db
+    .select()
+    .from(branches)
+    .where(user.role === 'ADMIN' ? eq(branches.orgId, user.orgId) : and(eq(branches.orgId, user.orgId), eq(branches.id, user.branchId)))
+    .orderBy(asc(branches.code));
+  const samityRows = await db.select().from(samities).where(scopeWhere(user, samities)).orderBy(asc(samities.code));
+  return { user, org, branches: branchRows, samities: samityRows };
+}
+
+export function createPublicRouter(options: { loginRateLimit?: boolean } = {}) {
+  const router = express.Router();
+  const limitOn = options.loginRateLimit !== false;
+  // 5 failed attempts per account+IP, 30 attempts per IP, per 15 minutes (per process).
+  const failuresByAccount = new WindowCounter(5, 15 * 60_000);
+  const attemptsByIp = new WindowCounter(30, 15 * 60_000);
+
+  router.get(
+    '/config',
+    ah(async (_req, res) => {
+      const body: PublicConfig = { demoMode: config.demoMode };
+      if (config.demoMode) {
+        body.demoPassword = process.env.DEMO_PASSWORD ? undefined : 'progoti-demo-2026';
+        const rows = await getDb()
+          .select({ email: users.email, name: users.name, nameBn: users.nameBn, role: users.role, orgCode: organizations.code })
+          .from(users)
+          .innerJoin(organizations, eq(users.orgId, organizations.id))
+          .orderBy(asc(organizations.code), asc(users.id));
+        body.demoAccounts = rows;
+      }
+      res.json(body);
+    }),
+  );
+
+  router.post(
+    '/login',
+    ah(async (req, res) => {
+      const ip = clientIp(req);
+      if (limitOn && attemptsByIp.hit(ip)) {
+        res.status(429).json({ error: 'Too many sign-in attempts. Try again later.' });
+        return;
+      }
+      const parsed = loginSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Email and password are required.' });
+        return;
+      }
+      const { email, password } = parsed.data;
+      const accountKey = `${ip}|${email}`;
+      if (limitOn && failuresByAccount.hit(accountKey, true)) {
+        res.status(429).json({ error: 'Too many failed sign-in attempts. Try again later.' });
+        return;
+      }
+
+      const [row] = await getDb().select().from(users).where(eq(users.email, email));
+      const ok = verifyPassword(password, row?.active ? (row.passwordHash ?? undefined) : undefined);
+      if (!row || !ok) {
+        if (limitOn) failuresByAccount.hit(accountKey);
+        await audit(req, 'auth.login_failed', 'user', row?.id, { email }, { actor: row ? toAuthUser(row) : undefined });
+        res.status(401).json({ error: 'Incorrect email or password.' });
+        return;
+      }
+
+      failuresByAccount.reset(accountKey);
+      const user = toAuthUser(row);
+      const token = newSessionToken();
+      await addSession(token, user.id, ip);
+      await audit(req, 'auth.login', 'user', user.id, undefined, { actor: user });
+      res.json({ token, ...(await sessionPayload(user)) });
+    }),
+  );
+
+  return router;
+}
+
+export function createAuthAndOrgRouter() {
+  const router = express.Router();
+
+  router.get('/me', ah(async (req, res) => res.json(await sessionPayload(req.authUser!))));
+
+  router.post(
+    '/auth/logout',
+    ah(async (req, res) => {
+      if (req.authToken) await revokeSession(req.authToken);
+      await audit(req, 'auth.logout', 'user', req.authUser!.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  router.post(
+    '/auth/logout-all',
+    ah(async (req, res) => {
+      const revoked = await revokeUserSessions(req.authUser!.id);
+      await audit(req, 'auth.logout_all', 'user', req.authUser!.id, { revoked });
+      res.json({ ok: true, revoked });
+    }),
+  );
+
+  router.get(
+    '/org/samities',
+    ah(async (req, res) => {
+      res.json({ samities: await getDb().select().from(samities).where(scopeWhere(req.authUser!, samities)).orderBy(asc(samities.code)) });
+    }),
+  );
+
+  router.post(
+    '/org/samities',
+    requirePermission('samity:create'),
+    ah(async (req, res) => {
+      const parsed = createSamitySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid samity data', details: parsed.error.flatten() });
+        return;
+      }
+      const user = req.authUser!;
+      const db = getDb();
+      const [branch] = await db.select().from(branches).where(eq(branches.id, parsed.data.branchId));
+      if (!branch || branch.orgId !== user.orgId || (user.role !== 'ADMIN' && branch.id !== user.branchId)) {
+        res.status(400).json({ error: 'Invalid branch for this organization' });
+        return;
+      }
+      const samity = await db.transaction(async (tx) => {
+        const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(samities).where(eq(samities.orgId, user.orgId));
+        const [row] = await tx
+          .insert(samities)
+          .values({ id: makeId('sam'), orgId: user.orgId, code: `SM-${100 + Number(n) + 1}`, ...parsed.data })
+          .returning();
+        await audit(req, 'samity.create', 'samity', row.id, { code: row.code }, { ex: tx });
+        return row;
+      });
+      res.status(201).json({ samity });
+    }),
+  );
+
+  router.get(
+    '/audit',
+    requirePermission('audit:view'),
+    ah(async (req, res) => {
+      const user = req.authUser!;
+      const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
+      const entries = await getDb()
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.orgId, user.orgId))
+        .orderBy(desc(auditLog.seq))
+        .limit(limit);
+      res.json({ entries: entries.map(({ seq: _s, ...e }) => e) });
+    }),
+  );
+
+  return router;
+}

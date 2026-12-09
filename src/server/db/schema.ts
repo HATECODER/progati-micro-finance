@@ -1,0 +1,367 @@
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+// All money columns are integer taka. Dates are 'YYYY-MM-DD' strings.
+
+export const organizations = pgTable('organizations', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  nameBn: text('name_bn').notNull(),
+  code: text('code').notNull().unique(),
+  registrationNo: text('registration_no').notNull(),
+  address: text('address').notNull(),
+  phone: text('phone').notNull(),
+  defaultInterestRate: doublePrecision('default_interest_rate').notNull(),
+  savingsLienRate: doublePrecision('savings_lien_rate').notNull().default(10),
+  currency: text('currency').$type<'BDT'>().notNull().default('BDT'),
+});
+
+export const branches = pgTable('branches', {
+  id: text('id').primaryKey(),
+  orgId: text('org_id').notNull().references(() => organizations.id),
+  name: text('name').notNull(),
+  nameBn: text('name_bn').notNull(),
+  code: text('code').notNull(),
+  district: text('district').notNull(),
+});
+
+export const samities = pgTable(
+  'samities',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    nameBn: text('name_bn').notNull(),
+    meetingDay: text('meeting_day').notNull(),
+    fieldOfficerName: text('field_officer_name').notNull(),
+    village: text('village').notNull(),
+  },
+  (t) => [uniqueIndex('samities_org_code_uq').on(t.orgId, t.code)],
+);
+
+export const users = pgTable('users', {
+  id: text('id').primaryKey(),
+  orgId: text('org_id').notNull().references(() => organizations.id),
+  branchId: text('branch_id').notNull().references(() => branches.id),
+  name: text('name').notNull(),
+  nameBn: text('name_bn').notNull(),
+  email: text('email').notNull().unique(),
+  role: text('role').$type<'ADMIN' | 'BRANCH_MANAGER' | 'FIELD_OFFICER' | 'ACCOUNTANT'>().notNull(),
+  passwordHash: text('password_hash'),
+  active: integer('active').notNull().default(1),
+});
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    /** sha256(token) — the raw token is never stored. */
+    tokenHash: text('token_hash').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' }).notNull(),
+    ip: text('ip').notNull(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+export const members = pgTable(
+  'members',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    samityId: text('samity_id').notNull().references(() => samities.id),
+    memberCode: text('member_code').notNull(),
+    fullName: text('full_name').notNull(),
+    fullNameBn: text('full_name_bn').notNull(),
+    guardianName: text('guardian_name').notNull(),
+    phone: text('phone').notNull(),
+    nid: text('nid').notNull(),
+    address: text('address').notNull(),
+    occupation: text('occupation').notNull(),
+    joinedAt: date('joined_at', { mode: 'string' }).notNull(),
+    status: text('status').$type<'ACTIVE' | 'INACTIVE' | 'SUSPENDED'>().notNull(),
+    savingsBalance: integer('savings_balance').notNull().default(0),
+    gender: text('gender').$type<'F' | 'M' | 'O'>(),
+    smsOptIn: integer('sms_opt_in').notNull().default(1),
+    createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    uniqueIndex('members_org_code_uq').on(t.orgId, t.memberCode),
+    uniqueIndex('members_org_nid_uq').on(t.orgId, t.nid),
+    index('members_scope_idx').on(t.orgId, t.branchId),
+    check('members_savings_nonneg', sql`${t.savingsBalance} >= 0`),
+  ],
+);
+
+/** Configurable loan products per organization. */
+export const loanProducts = pgTable(
+  'loan_products',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    name: text('name').notNull(),
+    nameBn: text('name_bn').notNull(),
+    /** FLAT: rate is % of principal over the whole term. DECLINING: rate is % per annum on the reducing balance. */
+    interestMethod: text('interest_method').$type<'FLAT' | 'DECLINING'>().notNull(),
+    interestRate: doublePrecision('interest_rate').notNull(),
+    frequency: text('frequency').$type<'WEEKLY' | 'MONTHLY'>().notNull(),
+    defaultInstallments: integer('default_installments').notNull(),
+    minAmount: integer('min_amount').notNull(),
+    maxAmount: integer('max_amount').notNull(),
+    maxInstallments: integer('max_installments').notNull(),
+    active: integer('active').notNull().default(1),
+  },
+  (t) => [uniqueIndex('loan_products_org_name_uq').on(t.orgId, t.name)],
+);
+
+export const loans = pgTable(
+  'loans',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    samityId: text('samity_id').notNull().references(() => samities.id),
+    memberId: text('member_id').notNull().references(() => members.id),
+    loanCode: text('loan_code').notNull(),
+    productName: text('product_name').notNull(),
+    purpose: text('purpose').notNull(),
+    /** FLAT today; DECLINING reserved for declining-balance products (Phase 3). */
+    interestMethod: text('interest_method').$type<'FLAT' | 'DECLINING'>().notNull().default('FLAT'),
+    productId: text('product_id').references(() => loanProducts.id),
+    /** Effective annual rate (nominal APR, %) implied by the schedule — for disclosure and caps. */
+    effectiveRate: doublePrecision('effective_rate'),
+    principalAmount: integer('principal_amount').notNull(),
+    interestRate: doublePrecision('interest_rate').notNull(),
+    serviceCharge: integer('service_charge').notNull(),
+    totalPayable: integer('total_payable').notNull(),
+    installmentCount: integer('installment_count').notNull(),
+    installmentAmount: integer('installment_amount').notNull(),
+    frequency: text('frequency').$type<'WEEKLY' | 'MONTHLY'>().notNull(),
+    paidAmount: integer('paid_amount').notNull().default(0),
+    principalPaid: integer('principal_paid').notNull().default(0),
+    serviceChargePaid: integer('service_charge_paid').notNull().default(0),
+    paidInstallments: integer('paid_installments').notNull().default(0),
+    disbursedAt: date('disbursed_at', { mode: 'string' }).notNull(),
+    nextDueDate: date('next_due_date', { mode: 'string' }).notNull(),
+    status: text('status').$type<'ACTIVE' | 'OVERDUE' | 'COMPLETED'>().notNull(),
+    createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    uniqueIndex('loans_org_code_uq').on(t.orgId, t.loanCode),
+    index('loans_scope_idx').on(t.orgId, t.branchId),
+    index('loans_member_idx').on(t.memberId),
+    check('loans_paid_le_total', sql`${t.paidAmount} <= ${t.totalPayable}`),
+  ],
+);
+
+/** One row per installment: the repayment schedule. */
+export const loanInstallments = pgTable(
+  'loan_installments',
+  {
+    loanId: text('loan_id').notNull().references(() => loans.id, { onDelete: 'cascade' }),
+    installmentNo: integer('installment_no').notNull(),
+    dueDate: date('due_date', { mode: 'string' }).notNull(),
+    principalDue: integer('principal_due').notNull(),
+    serviceChargeDue: integer('service_charge_due').notNull(),
+    principalPaid: integer('principal_paid').notNull().default(0),
+    serviceChargePaid: integer('service_charge_paid').notNull().default(0),
+    paidAt: date('paid_at', { mode: 'string' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.loanId, t.installmentNo] }),
+    index('installments_due_idx').on(t.dueDate),
+    check('inst_principal_ok', sql`${t.principalPaid} BETWEEN 0 AND ${t.principalDue}`),
+    check('inst_sc_ok', sql`${t.serviceChargePaid} BETWEEN 0 AND ${t.serviceChargeDue}`),
+  ],
+);
+
+export const installmentCollections = pgTable('installment_collections', {
+  id: text('id').primaryKey(),
+  orgId: text('org_id').notNull().references(() => organizations.id),
+  branchId: text('branch_id').notNull().references(() => branches.id),
+  loanId: text('loan_id').notNull().references(() => loans.id),
+  memberId: text('member_id').notNull().references(() => members.id),
+  installmentNo: integer('installment_no').notNull(),
+  amount: integer('amount').notNull(),
+  principalPortion: integer('principal_portion').notNull(),
+  serviceChargePortion: integer('service_charge_portion').notNull(),
+  collectedAt: date('collected_at', { mode: 'string' }).notNull(),
+  collectedBy: text('collected_by').notNull(),
+  collectedById: text('collected_by_id'),
+  receiptNo: text('receipt_no').notNull(),
+  note: text('note'),
+  outstandingAfter: integer('outstanding_after'),
+});
+
+export const savingsTransactions = pgTable(
+  'savings_transactions',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    memberId: text('member_id').notNull().references(() => members.id),
+    type: text('type').$type<'DEPOSIT' | 'WITHDRAWAL'>().notNull(),
+    amount: integer('amount').notNull(),
+    balanceAfter: integer('balance_after').notNull(),
+    transactedAt: date('transacted_at', { mode: 'string' }).notNull(),
+    recordedBy: text('recorded_by').notNull(),
+    recordedById: text('recorded_by_id'),
+    receiptNo: text('receipt_no').notNull(),
+    note: text('note'),
+    createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [index('savings_scope_idx').on(t.orgId, t.branchId)],
+);
+
+/** Cash book shown in the UI. Every row is mirrored by a balanced journal entry. */
+export const ledgerEntries = pgTable(
+  'ledger_entries',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    entryDate: date('entry_date', { mode: 'string' }).notNull(),
+    referenceNo: text('reference_no').notNull(),
+    direction: text('direction').$type<'INFLOW' | 'OUTFLOW'>().notNull(),
+    category: text('category')
+      .$type<
+        | 'LOAN_DISBURSEMENT'
+        | 'LOAN_REPAYMENT_PRINCIPAL'
+        | 'SERVICE_CHARGE_INCOME'
+        | 'SAVINGS_DEPOSIT'
+        | 'SAVINGS_WITHDRAWAL'
+        | 'OPERATING_EXPENSE'
+        | 'OTHER_INCOME'
+      >()
+      .notNull(),
+    description: text('description').notNull(),
+    amount: integer('amount').notNull(),
+    memberId: text('member_id'),
+    loanId: text('loan_id'),
+    recordedBy: text('recorded_by').notNull(),
+    recordedById: text('recorded_by_id'),
+    createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [index('ledger_scope_idx').on(t.orgId, t.branchId, t.entryDate)],
+);
+
+// ---------- Double-entry accounting ----------
+
+export const accounts = pgTable(
+  'accounts',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    nameBn: text('name_bn').notNull(),
+    type: text('type').$type<'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE'>().notNull(),
+  },
+  (t) => [uniqueIndex('accounts_org_code_uq').on(t.orgId, t.code)],
+);
+
+export const journalEntries = pgTable(
+  'journal_entries',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    entryDate: date('entry_date', { mode: 'string' }).notNull(),
+    referenceNo: text('reference_no').notNull(),
+    description: text('description').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceId: text('source_id'),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  (t) => [index('journal_scope_idx').on(t.orgId, t.entryDate)],
+);
+
+export const journalLines = pgTable(
+  'journal_lines',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    entryId: text('entry_id').notNull().references(() => journalEntries.id, { onDelete: 'cascade' }),
+    accountId: text('account_id').notNull().references(() => accounts.id),
+    debit: integer('debit').notNull().default(0),
+    credit: integer('credit').notNull().default(0),
+  },
+  (t) => [
+    index('journal_lines_entry_idx').on(t.entryId),
+    index('journal_lines_account_idx').on(t.accountId),
+    check('journal_line_one_side', sql`(${t.debit} >= 0 AND ${t.credit} >= 0) AND (${t.debit} = 0 OR ${t.credit} = 0)`),
+  ],
+);
+
+// ---------- Platform ----------
+
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: text('id').primaryKey(),
+    at: timestamp('at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    orgId: text('org_id').notNull(),
+    userId: text('user_id').notNull(),
+    userName: text('user_name').notNull(),
+    action: text('action').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id'),
+    ip: text('ip').notNull(),
+    details: jsonb('details').$type<Record<string, unknown>>(),
+    seq: integer('seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [index('audit_org_idx').on(t.orgId, t.seq)],
+);
+
+export const idempotencyKeys = pgTable('idempotency_keys', {
+  scopedKey: text('scoped_key').primaryKey(),
+  /** sha256 of the request body: a reused key with a different body is refused. */
+  requestHash: text('request_hash'),
+  status: integer('status'),
+  body: jsonb('body'),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+});
+
+export const counters = pgTable('counters', {
+  key: text('key').primaryKey(),
+  value: integer('value').notNull(),
+});
+
+/** Outbox of SMS notifications, written in the same transaction as the event that triggers them. */
+export const smsOutbox = pgTable(
+  'sms_outbox',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    memberId: text('member_id').references(() => members.id),
+    phone: text('phone').notNull(),
+    kind: text('kind').$type<'RECEIPT' | 'REMINDER' | 'OVERDUE'>().notNull(),
+    body: text('body').notNull(),
+    status: text('status').$type<'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED'>().notNull().default('PENDING'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    providerRef: text('provider_ref'),
+    /** Prevents duplicate reminders, e.g. reminder:<loanId>:<dueDate>. */
+    dedupeKey: text('dedupe_key').unique(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    sentAt: timestamp('sent_at', { withTimezone: true, mode: 'string' }),
+    claimedAt: timestamp('claimed_at', { withTimezone: true, mode: 'string' }),
+    seq: integer('seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [index('sms_outbox_status_idx').on(t.status, t.seq), index('sms_outbox_org_idx').on(t.orgId, t.seq)],
+);

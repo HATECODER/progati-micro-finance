@@ -1,0 +1,30 @@
+# Local production-like stack: `docker compose up --build`, then open http://localhost:3000
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: progoti
+      POSTGRES_USER: progoti
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-locally}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U progoti -d progoti']
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://progoti:${POSTGRES_PASSWORD:-change-me-locally}@db:5432/progoti
+      # Demo data with a known password. Remove for any real deployment and set SEED_USER_PASSWORD.
+      DEMO_MODE: 'true'
+      TRUST_PROXY: ''
+    ports:
+      - '3000:3000'
+
+volumes:
+  pgdata:

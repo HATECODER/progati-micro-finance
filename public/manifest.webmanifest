@@ -1,0 +1,16 @@
+{
+  "name": "প্রগতি (PROGOTI) — ক্ষুদ্রঋণ ব্যবস্থাপনা",
+  "short_name": "PROGOTI",
+  "description": "ক্ষুদ্রঋণ প্রতিষ্ঠান ও সমবায় সমিতির জন্য কিস্তি আদায়, সঞ্চয় ও হিসাব ব্যবস্থাপনা।",
+  "lang": "bn",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F7F4",
+  "theme_color": "#0F5E48",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

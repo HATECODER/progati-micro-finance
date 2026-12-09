@@ -1,0 +1,264 @@
+export type UserRole = 'ADMIN' | 'BRANCH_MANAGER' | 'FIELD_OFFICER' | 'ACCOUNTANT';
+
+export interface Organization {
+  id: string;
+  name: string;
+  nameBn: string;
+  code: string;
+  registrationNo: string;
+  address: string;
+  phone: string;
+  defaultInterestRate: number;
+  /** % of a member's outstanding loan that must stay in savings (withdrawal lien). */
+  savingsLienRate: number;
+  currency: 'BDT';
+}
+
+export interface Branch {
+  id: string;
+  orgId: string;
+  name: string;
+  nameBn: string;
+  code: string;
+  district: string;
+}
+
+export interface Samity {
+  id: string;
+  orgId: string;
+  branchId: string;
+  code: string;
+  name: string;
+  nameBn: string;
+  meetingDay: string;
+  fieldOfficerName: string;
+  village: string;
+}
+
+export interface AuthUser {
+  id: string;
+  orgId: string;
+  branchId: string;
+  name: string;
+  nameBn: string;
+  email: string;
+  role: UserRole;
+}
+
+export type MemberStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
+
+export interface Member {
+  id: string;
+  orgId: string;
+  branchId: string;
+  samityId: string;
+  memberCode: string;
+  fullName: string;
+  fullNameBn: string;
+  guardianName: string;
+  phone: string;
+  nid: string;
+  address: string;
+  occupation: string;
+  joinedAt: string;
+  status: MemberStatus;
+  savingsBalance: number;
+  gender?: 'F' | 'M' | 'O' | null;
+  /** 1 = receives SMS receipts and reminders. */
+  smsOptIn?: number;
+  activeLoanCount: number;
+  totalOutstanding: number;
+}
+
+export type LoanStatus = 'ACTIVE' | 'OVERDUE' | 'COMPLETED';
+export type InstallmentFrequency = 'WEEKLY' | 'MONTHLY';
+
+export interface Loan {
+  id: string;
+  orgId: string;
+  branchId: string;
+  samityId: string;
+  memberId: string;
+  loanCode: string;
+  productName: string;
+  purpose: string;
+  principalAmount: number;
+  interestRate: number;
+  serviceCharge: number;
+  totalPayable: number;
+  installmentCount: number;
+  paidInstallments: number;
+  installmentAmount: number;
+  frequency: InstallmentFrequency;
+  paidAmount: number;
+  outstandingAmount: number;
+  disbursedAt: string;
+  nextDueDate: string;
+  status: LoanStatus;
+}
+
+export interface InstallmentCollection {
+  id: string;
+  orgId: string;
+  loanId: string;
+  memberId: string;
+  installmentNo: number;
+  amount: number;
+  principalPortion: number;
+  serviceChargePortion: number;
+  collectedAt: string;
+  collectedBy: string;
+  receiptNo: string;
+  note?: string;
+}
+
+export type SavingsTxType = 'DEPOSIT' | 'WITHDRAWAL';
+
+export interface SavingsTransaction {
+  id: string;
+  orgId: string;
+  branchId: string;
+  memberId: string;
+  type: SavingsTxType;
+  amount: number;
+  balanceAfter: number;
+  transactedAt: string;
+  recordedBy: string;
+  receiptNo: string;
+  note?: string;
+}
+
+export type LedgerDirection = 'INFLOW' | 'OUTFLOW';
+export type LedgerCategory =
+  | 'LOAN_DISBURSEMENT'
+  | 'LOAN_REPAYMENT_PRINCIPAL'
+  | 'SERVICE_CHARGE_INCOME'
+  | 'SAVINGS_DEPOSIT'
+  | 'SAVINGS_WITHDRAWAL'
+  | 'OPERATING_EXPENSE'
+  | 'OTHER_INCOME';
+
+export interface LedgerEntry {
+  id: string;
+  orgId: string;
+  branchId: string;
+  entryDate: string;
+  referenceNo: string;
+  direction: LedgerDirection;
+  category: LedgerCategory;
+  description: string;
+  amount: number;
+  memberId?: string;
+  loanId?: string;
+  recordedBy: string;
+}
+
+export interface DashboardSummary {
+  kpis: {
+    activeMembers: number;
+    totalMembers: number;
+    activeLoans: number;
+    overdueLoans: number;
+    totalDisbursed: number;
+    totalOutstanding: number;
+    overdueAmount: number;
+    totalSavings: number;
+    todayCollection: number;
+    collectionRate: number;
+  };
+  samityBreakdown: Array<{
+    samityId: string;
+    samityName: string;
+    samityNameBn: string;
+    meetingDay: string;
+    memberCount: number;
+    outstanding: number;
+    savings: number;
+    overdueCount: number;
+  }>;
+  monthlySeries: Array<{
+    month: string;
+    disbursed: number;
+    collected: number;
+    savingsNet: number;
+  }>;
+  recentLedger: LedgerEntry[];
+}
+
+export interface AuditEntry {
+  id: string;
+  at: string;
+  orgId: string;
+  userId: string;
+  userName: string;
+  action: string;
+  entityType: string;
+  entityId?: string;
+  ip: string;
+  details?: Record<string, unknown>;
+}
+
+export interface PublicConfig {
+  demoMode: boolean;
+  demoPassword?: string;
+  demoAccounts?: Array<{ email: string; name: string; nameBn: string; role: UserRole; orgCode: string }>;
+}
+
+// ---------- Reports & schedules ----------
+
+export interface ScheduleInstallment {
+  installmentNo: number;
+  dueDate: string;
+  principalDue: number;
+  serviceChargeDue: number;
+  principalPaid: number;
+  serviceChargePaid: number;
+  totalDue: number;
+  totalPaid: number;
+  paidAt: string | null;
+  status: 'PAID' | 'PARTIAL' | 'DUE' | 'OVERDUE';
+}
+
+export interface LoanSchedule {
+  loan: Loan;
+  installments: ScheduleInstallment[];
+  summary: { arrears: number; daysPastDue: number; principalPaid: number; serviceChargePaid: number };
+}
+
+export interface ParReport {
+  asOf: string;
+  totalPrincipalOutstanding: number;
+  par1: number;
+  par30: number;
+  par90: number;
+  totalProvisionRequired: number;
+  buckets: Array<{
+    key: string; label: string; labelBn: string; classification: string; provisionRate: number;
+    loanCount: number; principalOutstanding: number; arrears: number; provisionRequired: number; share: number;
+  }>;
+  loans: Array<{
+    id: string; loanCode: string; memberCode: string; memberName: string; memberNameBn: string;
+    principalOutstanding: number; totalOutstanding: number; daysPastDue: number; arrears: number; bucket: string; nextDueDate: string;
+  }>;
+  note: string;
+}
+
+export interface ReportLine { code: string; name: string; nameBn: string; amount: number }
+
+export interface TrialBalanceReport {
+  asOf: string;
+  rows: Array<{ code: string; name: string; nameBn: string; type: string; debit: number; credit: number }>;
+  totalDebit: number;
+  totalCredit: number;
+  balanced: boolean;
+}
+
+export interface IncomeStatementReport {
+  from: string; to: string; income: ReportLine[]; expenses: ReportLine[];
+  totalIncome: number; totalExpenses: number; netSurplus: number;
+}
+
+export interface BalanceSheetReport {
+  asOf: string; assets: ReportLine[]; liabilities: ReportLine[]; equity: ReportLine[];
+  totalAssets: number; totalLiabilities: number; totalEquity: number; balanced: boolean;
+}
