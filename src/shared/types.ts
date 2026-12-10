@@ -12,6 +12,10 @@ export interface Organization {
   /** % of a member's outstanding loan that must stay in savings (withdrawal lien). */
   savingsLienRate: number;
   currency: 'BDT';
+  /** First month of the fiscal year (7 = July). */
+  fiscalYearStartMonth: number;
+  /** Largest loan exposure per member a branch manager may approve; above it an admin must. */
+  managerApprovalLimit: number;
 }
 
 export interface Branch {
@@ -151,6 +155,13 @@ export interface LoanApplication {
   loanId: string | null;
   /** Date after which an approval lapses and must be given again (APPROVED only). */
   approvalExpiresAt: string | null;
+  /**
+   * For a pending application: the member's exposure if it were approved (this principal, plus principal
+   * still owed on open loans, plus other approved applications not yet disbursed).
+   */
+  exposure?: number;
+  /** For a pending application: the exposure is above the manager approval limit, so an admin must approve. */
+  requiresAdminApproval?: boolean;
 }
 
 export interface InstallmentCollection {

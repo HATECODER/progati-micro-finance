@@ -111,6 +111,11 @@ export function createApp(options: AppOptions = {}) {
       res.status(409).json({ error: 'The books for this period are closed.' });
       return;
     }
+    // The database's approval-limit trigger (the API normally refuses first).
+    if (/approval limit/.test(String((err as { cause?: { message?: string } }).cause?.message ?? err.message))) {
+      res.status(403).json({ error: 'This loan is above the manager approval limit; an admin must approve it.' });
+      return;
+    }
     if (err.type === 'entity.too.large') {
       res.status(413).json({ error: 'Request body too large.' });
       return;

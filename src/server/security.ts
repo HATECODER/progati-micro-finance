@@ -125,6 +125,8 @@ export const ROLE_PERMISSIONS = {
   'audit:view': ['ADMIN', 'BRANCH_MANAGER'],
   'reports:accounts': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
   'product:manage': ['ADMIN'],
+  /** Change organization settings such as the manager approval limit. */
+  'org:settings': ['ADMIN'],
   'user:manage': ['ADMIN', 'BRANCH_MANAGER'],
 } as const satisfies Record<string, readonly UserRole[]>;
 

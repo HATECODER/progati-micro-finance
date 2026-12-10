@@ -465,6 +465,7 @@ export function App() {
               branches={branches}
               samities={samities}
               lang={lang}
+              canEditSettings={user?.role === 'ADMIN'}
               onRefresh={loadWorkspaceData}
               onNotify={notify}
             />

@@ -43,7 +43,8 @@ Also added:
 | Register member | ✓ | ✓ | ✓ | |
 | Edit / suspend member, view full NID | ✓ | ✓ | | |
 | Apply for a loan | ✓ | ✓ | ✓ | |
-| Approve / reject a loan application (not one's own) | ✓ | ✓ | | |
+| Approve / reject a loan application (not one's own) | ✓ | ✓ (approve only up to the approval limit) | | |
+| Change organization settings (approval limit) | ✓ | | | |
 | Disburse an approved loan | ✓ | ✓ | | |
 | Reverse a collection, savings transaction, ledger entry or loan disbursement (not one's own) | ✓ | ✓ | | |
 | View the reversals list | ✓ | ✓ | | ✓ |
@@ -106,6 +107,13 @@ Also added:
 - **Fiscal year close** (`src/server/fiscalYear.ts`, `tests/fiscal-year.test.ts`, 5 tests). Admin only. The year must have ended, every month in it must be month-closed, and years close in order, once each (unique index). Each branch gets a closing journal entry dated the year end that moves every income and expense balance into Accumulated Surplus (3200). These are the only postings allowed into a closed period: `postJournal` marks them explicitly, and the database trigger accepts one only if a matching `fiscal_year_closes` row (same id, organization and date) exists. The income statement leaves closing entries out, so a closed year still reports its own income and expenses. Month closes and fiscal-year closes are append-only at the database level.
 - **Business date.** "Today" is computed in `BUSINESS_TIMEZONE` (default Asia/Dhaka). Before this, between midnight and 06:00 in Dhaka the server still used the previous (UTC) day.
 
+**Approval limits** (`src/server/routes/loanApplicationRoutes.ts`, `tests/approval-limits.test.ts`, 5 tests):
+- **Exposure, not loan size.** A branch manager may approve only while the member's exposure stays within the organization's limit. Exposure is the new principal, plus principal still owed on open loans, plus any other approved application not yet disbursed. Splitting a large loan into smaller ones does not get around it. The member row is locked during approval, so two approvals can't race past the check.
+- **Database backstop.** A trigger on `loan_applications` refuses any move to APPROVED where the principal alone is above the limit and the approver isn't an admin.
+- **Rejecting needs no extra authority.** Managers may still reject applications above the limit.
+- **Settings.** Only admins change the limit (`PATCH /api/org/settings`, unknown fields refused). Each change is audited with the old and new value. The application list shows the exposure and an "admin approval needed" flag; managers don't see an Approve button on those.
+- **Not re-checked at disbursement.** If the limit is lowered after a manager approved, that approval stands until it expires (30 days).
+
 **Loan approval workflow** (`src/server/routes/loanApplicationRoutes.ts`, `tests/loan-applications.test.ts`, 23 tests):
 - **No single-step disbursement.** `POST /api/loans` returns 410. A loan exists only after three steps: an application, an approval by a different person, and a disbursement. Only the last step moves money.
 - **Maker–checker.** Nobody can approve or reject their own application. A database check constraint enforces this too, so a bug in the API can't bypass it.
@@ -157,6 +165,6 @@ At the end it also checks every receipt, SMS receipt and skip counts, reminder d
 ```bash
 npm install
 npm run lint        # tsc --noEmit
-npm test            # 183 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, fiscal year, 8-week pilot
+npm test            # 188 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, fiscal year, approval limits, 8-week pilot
 npm audit --omit=dev
 ```

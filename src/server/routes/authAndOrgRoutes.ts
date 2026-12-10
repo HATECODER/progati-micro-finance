@@ -11,6 +11,12 @@ import { audit } from '../audit.ts';
 import { clientIp, config, newSessionToken, requirePermission, verifyPassword } from '../security.ts';
 import type { AuthUser, PublicConfig } from '../../shared/types.ts';
 
+const orgSettingsSchema = z
+  .object({
+    managerApprovalLimit: z.number().int().min(0).max(100_000_000),
+  })
+  .strict();
+
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(1).max(256),
@@ -160,6 +166,27 @@ export function createAuthAndOrgRouter() {
         return row;
       });
       res.status(201).json({ samity });
+    }),
+  );
+
+  /** Organization settings an admin may change. Every change is audited with the old and new value. */
+  router.patch(
+    '/org/settings',
+    requirePermission('org:settings'),
+    ah(async (req, res) => {
+      const parsed = orgSettingsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid settings', details: parsed.error.flatten() });
+        return;
+      }
+      const user = req.authUser!;
+      const org = await getDb().transaction(async (tx) => {
+        const [before] = await tx.select().from(organizations).where(eq(organizations.id, user.orgId)).for('update');
+        const [row] = await tx.update(organizations).set(parsed.data).where(eq(organizations.id, user.orgId)).returning();
+        await audit(req, 'org.settings', 'organization', user.orgId, { managerApprovalLimit: { from: before.managerApprovalLimit, to: row.managerApprovalLimit } }, { ex: tx });
+        return row;
+      });
+      res.json({ org });
     }),
   );
 

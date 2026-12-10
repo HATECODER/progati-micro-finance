@@ -445,6 +445,10 @@ export const api = {
     }),
   listReversals: () => request<{ reversals: Reversal[] }>('/api/reversals'),
 
+  // ---------- Organization settings ----------
+  updateOrgSettings: (payload: { managerApprovalLimit: number }) =>
+    request<{ org: Organization }>('/api/org/settings', { method: 'PATCH', body: JSON.stringify(payload) }),
+
   // ---------- Day-end and month-end close ----------
   listPeriodCloses: () =>
     request<PeriodCloseList>('/api/period-closes'),

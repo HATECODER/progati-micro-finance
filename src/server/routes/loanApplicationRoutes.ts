@@ -1,9 +1,9 @@
 import express from 'express';
-import { and, desc, eq, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { getDb, type Tx } from '../db/client.ts';
-import { loanApplications, loanInstallments, loans, members } from '../db/schema.ts';
-import { toLoan } from '../db/repo.ts';
+import { getDb, type Executor, type Tx } from '../db/client.ts';
+import { loanApplications, loanInstallments, loans, members, organizations } from '../db/schema.ts';
+import { openLoan, toLoan } from '../db/repo.ts';
 import { ah, HttpError, isUniqueViolation, makeId, nextSeq, scopeWhere } from '../db/util.ts';
 import { recordCashMovements } from '../accounting.ts';
 import { audit } from '../audit.ts';
@@ -70,6 +70,26 @@ function present(row: AppRow, member: Pick<MemberRow, 'memberCode' | 'fullName' 
     loanId: row.loanId,
     approvalExpiresAt: approvalExpiry(row)?.toISOString() ?? null,
   };
+}
+
+/**
+ * The member's loan exposure if this application were approved: its principal, plus principal still owed
+ * on open loans, plus other approved applications not yet disbursed. Measuring the member, not the single
+ * loan, stops a large loan being split into smaller ones a manager could approve.
+ */
+async function approvalCheck(ex: Executor, app: AppRow) {
+  const [owed] = await ex
+    .select({ v: sql<number>`coalesce(sum(${loans.principalAmount} - ${loans.principalPaid}), 0)::int` })
+    .from(loans)
+    .where(and(eq(loans.memberId, app.memberId), openLoan()));
+  const [approved] = await ex
+    .select({ v: sql<number>`coalesce(sum(${loanApplications.principalAmount}), 0)::int` })
+    .from(loanApplications)
+    .where(and(eq(loanApplications.memberId, app.memberId), eq(loanApplications.status, 'APPROVED'), ne(loanApplications.id, app.id)));
+  const [org] = await ex.select({ limit: organizations.managerApprovalLimit }).from(organizations).where(eq(organizations.id, app.orgId));
+  const exposure = app.principalAmount + Number(owed.v) + Number(approved.v);
+  const limit = org?.limit ?? 0;
+  return { exposure, limit, requiresAdmin: exposure > limit };
 }
 
 /** Lock one application in the user's scope, with its member. Out-of-scope ids are reported as not found. */
@@ -150,7 +170,18 @@ export function createLoanApplicationRouter() {
         .where(and(...where))
         .orderBy(desc(loanApplications.createdSeq))
         .limit(500);
-      res.json({ applications: rows.map((r) => present(r.app, r.member)) });
+      const db = getDb();
+      const applications: LoanApplication[] = [];
+      for (const r of rows) {
+        const a = present(r.app, r.member);
+        if (r.app.status === 'PENDING') {
+          const check = await approvalCheck(db, r.app);
+          a.exposure = check.exposure;
+          a.requiresAdminApproval = check.requiresAdmin;
+        }
+        applications.push(a);
+      }
+      res.json({ applications });
     }),
   );
 
@@ -216,12 +247,22 @@ export function createLoanApplicationRouter() {
         }
         requireActiveMember(member);
         const t = await recheckTerms(tx, user, app);
+        // The member row is locked (lockApplication), so two approvals for one member cannot both pass this.
+        const limitCheck = await approvalCheck(tx, app);
+        if (limitCheck.requiresAdmin && user.role !== 'ADMIN') {
+          throw new HttpError(
+            403,
+            `The member's loan exposure would be ${limitCheck.exposure}, above the manager approval limit of ${limitCheck.limit}. An admin must approve this application.`,
+          );
+        }
         const [row] = await tx
           .update(loanApplications)
           .set({ status: 'APPROVED', decidedById: user.id, decidedByName: user.name, decidedAt: new Date(), decisionNote: parsed.data.note ?? null })
           .where(eq(loanApplications.id, app.id))
           .returning();
-        await audit(req, 'loan_application.approve', 'loan_application', app.id, { applicationNo: app.applicationNo, principal: app.principalAmount, note: parsed.data.note }, { ex: tx });
+        await audit(req, 'loan_application.approve', 'loan_application', app.id, {
+          applicationNo: app.applicationNo, principal: app.principalAmount, exposure: limitCheck.exposure, approvalLimit: limitCheck.limit, note: parsed.data.note,
+        }, { ex: tx });
         return { application: present(row, member), warnings: t.warnings };
       });
       res.json(result);

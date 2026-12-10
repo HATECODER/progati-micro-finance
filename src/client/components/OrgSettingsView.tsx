@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { Building2, MapPin, Plus, X } from 'lucide-react';
 import type { Branch, Organization, Samity } from '../../shared/types.ts';
 import { api } from '../api.ts';
-import { COPY, type Lang } from '../i18n.ts';
+import { COPY, formatBDT, type Lang } from '../i18n.ts';
 
 interface OrgSettingsViewProps {
   org: Organization;
   branches: Branch[];
   samities: Samity[];
   lang: Lang;
+  /** Admins may change organization settings. */
+  canEditSettings: boolean;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -18,10 +20,28 @@ export function OrgSettingsView({
   branches,
   samities,
   lang,
+  canEditSettings,
   onRefresh,
   onNotify,
 }: OrgSettingsViewProps) {
   const t = COPY[lang];
+  const bn = lang === 'bn';
+  const [limit, setLimit] = useState(String(org.managerApprovalLimit));
+  const [savingLimit, setSavingLimit] = useState(false);
+
+  async function saveLimit(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingLimit(true);
+    try {
+      await api.updateOrgSettings({ managerApprovalLimit: Number(limit) });
+      await onRefresh();
+      onNotify(bn ? 'অনুমোদন সীমা হালনাগাদ হয়েছে।' : 'Approval limit updated.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save', true);
+    } finally {
+      setSavingLimit(false);
+    }
+  }
   const [showAddModal, setShowAddModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
@@ -85,6 +105,41 @@ export function OrgSettingsView({
             <p className="font-mono-num text-lg font-semibold text-[#0F5E48]">{org.defaultInterestRate}%</p>
           </div>
         </div>
+      </div>
+
+      {/* Loan approval limit */}
+      <div className="rounded-xl border border-[#DCE2DA] bg-white p-6">
+        <h3 className="text-base font-semibold text-[#18221E]">{bn ? 'ঋণ অনুমোদন সীমা' : 'Loan approval limit'}</h3>
+        <p className="mt-1 text-sm text-[#5B6862]">
+          {bn
+            ? 'একজন সদস্যের মোট ঋণ (নতুন ঋণ + বকেয়া আসল) এই সীমার বেশি হলে শাখা ব্যবস্থাপক নয়, অ্যাডমিনকে অনুমোদন করতে হবে। ০ দিলে প্রতিটি ঋণে অ্যাডমিনের অনুমোদন লাগবে।'
+            : "When a member's total exposure (the new loan plus principal still owed) is above this limit, an admin must approve instead of a branch manager. 0 means every loan needs an admin."}
+        </p>
+        {canEditSettings ? (
+          <form onSubmit={saveLimit} className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-[#5B6862]">{bn ? 'সীমা (টাকা)' : 'Limit (taka)'}</span>
+              <input
+                type="number"
+                required
+                min={0}
+                step={1}
+                value={limit}
+                onChange={(e) => setLimit(e.target.value)}
+                className="font-mono-num w-44 rounded-lg border border-[#DCE2DA] px-3 py-2 text-sm outline-none focus:border-[#0F5E48]"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={savingLimit || limit === '' || Number(limit) === org.managerApprovalLimit}
+              className="rounded-lg bg-[#0F5E48] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0B4A38] disabled:opacity-50"
+            >
+              {savingLimit ? (bn ? 'সংরক্ষণ হচ্ছে...' : 'Saving...') : bn ? 'সংরক্ষণ' : 'Save'}
+            </button>
+          </form>
+        ) : (
+          <p className="font-mono-num mt-3 text-lg font-semibold text-[#18221E]">{formatBDT(org.managerApprovalLimit, lang)}</p>
+        )}
       </div>
 
       {/* Samity List */}

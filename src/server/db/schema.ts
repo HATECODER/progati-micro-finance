@@ -29,7 +29,15 @@ export const organizations = pgTable('organizations', {
   currency: text('currency').$type<'BDT'>().notNull().default('BDT'),
   /** First month of the fiscal year (7 = July, Bangladesh's July–June year). */
   fiscalYearStartMonth: integer('fiscal_year_start_month').notNull().default(7),
-}, (t) => [check('organizations_fy_start_month', sql`${t.fiscalYearStartMonth} between 1 and 12`)]);
+  /**
+   * Largest loan exposure (taka) a branch manager may approve for one member; above it an admin must.
+   * 0 = every loan needs an admin.
+   */
+  managerApprovalLimit: integer('manager_approval_limit').notNull().default(100000),
+}, (t) => [
+  check('organizations_fy_start_month', sql`${t.fiscalYearStartMonth} between 1 and 12`),
+  check('organizations_approval_limit_nonneg', sql`${t.managerApprovalLimit} >= 0`),
+]);
 
 export const branches = pgTable('branches', {
   id: text('id').primaryKey(),

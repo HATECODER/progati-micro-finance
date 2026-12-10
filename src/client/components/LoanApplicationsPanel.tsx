@@ -154,6 +154,11 @@ export function LoanApplicationsPanel({ lang, user, reloadSignal, onDisbursed, o
                       <p className={`text-xs ${a.effectiveRate > 24 ? 'font-semibold text-[#B93815]' : 'text-[#5B6862]'}`}>
                         {bn ? 'কার্যকর বার্ষিক হার' : 'Effective annual rate'} {a.effectiveRate}%
                       </p>
+                      {a.requiresAdminApproval && (
+                        <p className="mt-0.5 inline-block rounded bg-[#FFF4E0] px-1.5 py-0.5 text-[11px] font-semibold text-[#8A5A00]" title={bn ? 'সদস্যের মোট ঋণ ঝুঁকি' : "Member's total loan exposure"}>
+                          {bn ? `অ্যাডমিন অনুমোদন প্রয়োজন · মোট ${formatBDT(a.exposure ?? 0, lang)}` : `Admin approval needed · exposure ${formatBDT(a.exposure ?? 0, lang)}`}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-xs text-[#5B6862]">
                       <p>
@@ -180,9 +185,11 @@ export function LoanApplicationsPanel({ lang, user, reloadSignal, onDisbursed, o
                       <div className="flex justify-end gap-1.5">
                         {a.status === 'PENDING' && isApprover && !mine && (
                           <>
-                            <button type="button" disabled={busy} onClick={() => approve(a)} className={`${btn} text-[#0F5E48]`}>
-                              <CheckCircle2 className="inline h-3 w-3" /> {bn ? 'অনুমোদন' : 'Approve'}
-                            </button>
+                            {(!a.requiresAdminApproval || user.role === 'ADMIN') && (
+                              <button type="button" disabled={busy} onClick={() => approve(a)} className={`${btn} text-[#0F5E48]`}>
+                                <CheckCircle2 className="inline h-3 w-3" /> {bn ? 'অনুমোদন' : 'Approve'}
+                              </button>
+                            )}
                             <button type="button" disabled={busy} onClick={() => reject(a)} className={`${btn} text-[#B93815]`}>
                               <XCircle className="inline h-3 w-3" /> {bn ? 'প্রত্যাখ্যান' : 'Reject'}
                             </button>
