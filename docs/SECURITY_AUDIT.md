@@ -51,11 +51,13 @@ Also added:
 | Submit collection sheet | ✓ | ✓ | ✓ | |
 | View SMS log | whole org | own branch | | |
 | Create loan product | ✓ | | | |
+| Manage staff accounts | any role, any branch | field officers and accountants in own branch | | |
+| Change own password | ✓ | ✓ | ✓ | ✓ |
 | MIS / financial reports | ✓ | ✓ | | ✓ |
 
 ## Known residual risks
 
-1. **User management is missing.** Users can't be created or have their passwords reset in the app yet; seeded users get `DEMO_PASSWORD` or `SEED_USER_PASSWORD` on first seed.
+1. ~~**User management is missing.**~~ Resolved; see *User management* below.
 2. **The session token is kept in `localStorage`.** Sessions are stored server-side as SHA-256 hashes, and the CSP limits XSS risk, but an httpOnly `SameSite=Strict` cookie plus a CSRF token would be stronger.
 3. **No MFA or OTP yet.** It's recommended for admins and managers.
 4. **Login rate limits are per process.** Use a shared store such as Redis when running more than one instance. Idempotency keys and sessions are already in the database.
@@ -74,6 +76,20 @@ Also added:
 - **SMS:** phone numbers are masked in the log for users without `member:viewPii`, and the log is branch-scoped for managers. Gateway credentials live only in environment variables. Message bodies contain the amount, receipt number and outstanding balance, but no NID. Members can opt out.
 - **Receipts** are looked up within the user's org and branch scope; other receipt numbers return 404.
 - **APR disclosure:** flat-rate products are converted to an effective annual rate (IRR). Disbursement above 24% is **warned but not blocked**. Decide whether to enforce this once the applicable MRA ceiling is confirmed.
+
+**User management** (`src/server/routes/userRoutes.ts`, `tests/users.test.ts`, 19 tests):
+- **Temporary passwords.** The server generates a 16-character random temporary password (about 80 bits) and shows it once, to the person who created the account or reset the password. It is never stored in plain text or logged.
+- **Forced password change.** A user with a temporary password gets `403 PASSWORD_CHANGE_REQUIRED` on every endpoint except `/me`, change-password and logout. Outside demo mode, seeded accounts must also change their password at first sign-in.
+- **Password policy.** At least 10 characters, not on the common-password list, and not containing the email name. The new password must differ from the current one.
+- **Brute force.** Five wrong current passwords on change-password lock that user out of the endpoint for 15 minutes.
+- **Who may manage whom.** Field officers and accountants can't manage accounts. Branch managers can create and edit only field officers and accountants in their own branch, and can't promote anyone. No one can change their own role, branch or status, or reset their own password through the admin endpoint.
+- **Tenant isolation.** Users in another organization return 404, not 403, so ids can't be probed across tenants.
+- **Last admin.** The last active admin of an organization can't be demoted or deactivated. The check locks the admin rows, so two admins demoting each other at the same time can't both succeed.
+- **Sessions.** A role, branch or status change, or a password reset, ends all of that user's sessions. Changing your own password keeps your current session and signs out every other device.
+- **Mass assignment.** Strict input schemas reject `orgId`, `passwordHash`, `active` on create, `email` on update, and any other unknown field.
+- **Audit.** Every create, update, reset and password change, including failed attempts, is written to the audit log without passwords.
+- **Demo mode.** The login page lists only the seeded accounts that still use the demo password, never staff created in the app.
+- **Residual risk.** Email addresses are unique across all organizations, so creating a user whose email exists in another organization returns 409. That reveals the email is registered somewhere, but not where.
 
 **Phase 3 attack pass** (`tests/attack-phase3.test.ts`, 33 attacks):
 - **Fixed — idempotency key reuse with a different body.** Reusing a key with different amounts returned the first result as a new 201 and never posted the new amounts, so a client could show "posted" for money that wasn't. Keys now store a SHA-256 hash of the request body, and a mismatch returns 422 (migration `0002`).
@@ -102,6 +118,6 @@ At the end it also checks every receipt, SMS receipt and skip counts, reminder d
 ```bash
 npm install
 npm run lint        # tsc --noEmit
-npm test            # 103 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, 8-week pilot
+npm test            # 122 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, 8-week pilot
 npm audit --omit=dev
 ```

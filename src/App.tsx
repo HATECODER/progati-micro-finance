@@ -6,10 +6,12 @@ import {
   ClipboardList,
   CreditCard,
   Globe,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   PiggyBank,
+  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -36,14 +38,17 @@ import { OrgSettingsView } from './client/components/OrgSettingsView.tsx';
 import { ReportsView } from './client/components/ReportsView.tsx';
 import { SmsLogPanel } from './client/components/SmsLogPanel.tsx';
 import { CollectionSheetView } from './client/components/CollectionSheetView.tsx';
+import { ChangePasswordView } from './client/components/ChangePasswordView.tsx';
+import { UsersView } from './client/components/UsersView.tsx';
 import { flushQueue, isNetworkError, offlineQueue, sessionCache, sheetCache } from './client/offlineQueue.ts';
 
-type TabKey = 'dashboard' | 'collection' | 'members' | 'loans' | 'savings' | 'ledger' | 'reports' | 'org';
+type TabKey = 'dashboard' | 'collection' | 'members' | 'loans' | 'savings' | 'ledger' | 'reports' | 'org' | 'users';
 
 export function App() {
   const [lang, setLang] = useState<Lang>('bn');
   const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
@@ -80,8 +85,15 @@ export function App() {
   }, []);
 
   const loadWorkspaceData = useCallback(async () => {
-    const [meRes, dashRes, memRes, loanRes, savRes, ledRes] = await Promise.all([
-      api.getMe(),
+    const meRes = await api.getMe();
+    setUser(meRes.user);
+    setOrg(meRes.org);
+    setBranches(meRes.branches);
+    setSamities(meRes.samities);
+    // A temporary password must be replaced first; the server refuses every other request until then.
+    // Not cached for offline use either, so the change cannot be skipped by going offline.
+    if (meRes.user.mustChangePassword) return;
+    const [dashRes, memRes, loanRes, savRes, ledRes] = await Promise.all([
       api.getDashboard(),
       api.getMembers(),
       api.getLoans(),
@@ -89,10 +101,6 @@ export function App() {
       api.getLedger(),
     ]);
     sessionCache.save(meRes);
-    setUser(meRes.user);
-    setOrg(meRes.org);
-    setBranches(meRes.branches);
-    setSamities(meRes.samities);
     setDashboard(dashRes);
     setMembers(memRes.members);
     setLoans(loanRes.loans);
@@ -196,6 +204,9 @@ export function App() {
     { key: 'ledger', label: t.navLedger, icon: BookOpen },
     { key: 'reports', label: lang === 'bn' ? 'প্রতিবেদন' : 'Reports', icon: BarChart3 },
     { key: 'org', label: t.navOrg, icon: Building2 },
+    ...(user && (user.role === 'ADMIN' || user.role === 'BRANCH_MANAGER')
+      ? [{ key: 'users' as const, label: lang === 'bn' ? 'কর্মী' : 'Staff', icon: UserCog }]
+      : []),
   ];
 
   if (!loading && !user) {
@@ -205,6 +216,19 @@ export function App() {
         lang={lang}
         onToggleLang={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
         onLoggedIn={loadWorkspaceData}
+      />
+    );
+  }
+
+  if (user?.mustChangePassword) {
+    return (
+      <ChangePasswordView
+        lang={lang}
+        user={user}
+        forced
+        onDone={loadWorkspaceData}
+        onLogout={handleLogout}
+        onNotify={notify}
       />
     );
   }
@@ -340,6 +364,15 @@ export function App() {
             </button>
             <button
               type="button"
+              onClick={() => setShowChangePassword(true)}
+              aria-label={lang === 'bn' ? 'পাসওয়ার্ড পরিবর্তন' : 'Change password'}
+              title={lang === 'bn' ? 'পাসওয়ার্ড পরিবর্তন' : 'Change password'}
+              className="inline-flex items-center rounded-lg border border-[#DCE2DA] bg-white p-1.5 text-[#18221E] hover:bg-[#FAFBF9]"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-[#0F5E48]" />
+            </button>
+            <button
+              type="button"
               onClick={handleLogout}
               aria-label={lang === 'bn' ? 'লগ আউট' : 'Sign out'}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE2DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#18221E] hover:bg-[#FAFBF9]"
@@ -429,8 +462,26 @@ export function App() {
             />
           )}
           {activeTab === 'org' && user && (user.role === 'ADMIN' || user.role === 'BRANCH_MANAGER') && <SmsLogPanel lang={lang} />}
+          {activeTab === 'users' && user && (user.role === 'ADMIN' || user.role === 'BRANCH_MANAGER') && (
+            <UsersView lang={lang} currentUser={user} branches={branches} onNotify={notify} />
+          )}
         </main>
       </div>
+
+      {showChangePassword && user && (
+        <ChangePasswordView
+          lang={lang}
+          user={user}
+          forced={false}
+          onDone={(u) => {
+            setUser(u);
+            setShowChangePassword(false);
+          }}
+          onCancel={() => setShowChangePassword(false)}
+          onLogout={handleLogout}
+          onNotify={notify}
+        />
+      )}
 
       {/* Toast */}
       {toast && (

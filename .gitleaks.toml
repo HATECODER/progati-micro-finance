@@ -1,0 +1,16 @@
+title = "Progoti gitleaks config"
+
+# Start from gitleaks' default rules.
+[extend]
+useDefault = true
+
+# Values that look like secrets but are deliberately public. Allow them by exact value, never by file,
+# so a real secret added next to them is still caught.
+[[allowlists]]
+description = "Documented demo password and fixed test-fixture passwords"
+regexes = [
+  '''progoti-demo-2026''',
+  '''test-password-123''',
+  '''Shapla-Nodi-4821''',
+  '''Karnaphuli-Ghat-77''',
+]

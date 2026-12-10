@@ -10,6 +10,7 @@ import { createOperationsRouter } from './src/server/routes/operationsRoutes.ts'
 import { createFinanceAndPlatformRouter } from './src/server/routes/financeAndPlatformRoutes.ts';
 import { createReportsRouter } from './src/server/routes/reportsRoutes.ts';
 import { createFieldRouter } from './src/server/routes/fieldRoutes.ts';
+import { createUserRouter } from './src/server/routes/userRoutes.ts';
 import { closeDb, dbDriver, initDb, pingDb } from './src/server/db/client.ts';
 import { HttpError } from './src/server/db/util.ts';
 import { startJobs } from './src/server/jobs.ts';
@@ -79,6 +80,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.use('/api', createAuthMiddleware(options.verifyToken));
   app.use('/api', createAuthAndOrgRouter());
+  app.use('/api', createUserRouter({ rateLimits: limits }));
   app.use('/api', createOperationsRouter());
   app.use('/api', createFinanceAndPlatformRouter());
   app.use('/api', createReportsRouter());

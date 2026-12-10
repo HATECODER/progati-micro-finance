@@ -1,0 +1,147 @@
+# Progoti — Gap Analysis & TODO
+
+**Date:** 2026-12-10
+
+**Compared against:**
+- **Apache Fineract / Mifos X**, the main open-source core-banking system for microfinance.
+- **Typical Bangladesh MFI practice under MRA rules**:
+  - weekly samity meetings;
+  - a 24% service-charge ceiling, calculated on the declining balance;
+  - a minimum interest rate on member savings;
+  - a risk fund (loan insurance);
+  - regulatory returns to MRA and PKSF.
+
+> Items marked **(verify)** depend on an MRA circular that must be checked before building.
+
+## What Progoti already has
+
+| Area | Status |
+|---|---|
+| Members, samities, branches, multi-tenant orgs | ✅ |
+| Loan products (flat or declining), schedule, oldest-installment-first payment allocation | ✅ |
+| Overdue tracking, PAR ageing buckets, loan-loss provisioning | ✅ |
+| Savings deposit and withdrawal, with a lien | ✅ (one savings type only) |
+| Double-entry journal, trial balance, income statement, balance sheet | ✅ |
+| Roles with branch scoping, audit log, idempotent money posts | ✅ |
+| Collection sheet, offline PWA, Bangla receipts, SMS outbox | ✅ |
+| Branch MIS report and CSV export | ✅ |
+
+The core ledger and the collection flow match Fineract's level. The gaps are in the **loan lifecycle**, **savings products**, **period controls**, **user administration** and **regulatory reporting**.
+
+---
+
+## TODO — features
+
+### P0: needed before a real pilot
+
+- [x] **User management.** Create, deactivate and transfer staff between branches. Admins can reset passwords, and users must change their password on first login. *(Was residual risk #1 in SECURITY_AUDIT.md.)*
+- [ ] **Loan approval workflow (maker–checker).** Change the flow to application → approval → disbursement:
+  - a field officer applies;
+  - a branch manager approves or rejects;
+  - disbursement happens as a separate step.
+
+  This is standard in Fineract; today a loan is disbursed in a single step.
+- [ ] **Reversals.** Reverse a mistaken collection, deposit or ledger entry. The reversal posts a contra journal entry, requires a stated reason and is written to the audit log. Never delete or edit a posted entry. *(No reversal path exists today.)*
+- [ ] **Day-end / month-end close.**
+  - Lock posted periods, so nothing can be back-dated into a closed day.
+  - Reconcile each branch's cash book against the journal.
+  - Close the fiscal year (carry profit and loss into retained surplus).
+- [ ] **Enforce the interest-rate ceiling.** Turn the >24% warning into a hard block, configurable per organization. **(verify** the current MRA circular**)**
+
+### P1: parity with established MFI systems
+
+- [ ] **Savings products**:
+  - compulsory weekly savings;
+  - voluntary savings;
+  - DPS / term deposits with maturity;
+  - interest accrual and posting at a minimum rate **(verify)**.
+- [ ] **Risk fund / loan insurance.** Collect a fee at disbursement, and on a member's death waive the outstanding balance against the fund.
+- [ ] **Loan lifecycle events**:
+  - early settlement with a service-charge rebate;
+  - rescheduling;
+  - write-off, with recovery of written-off loans tracked separately;
+  - waiver.
+- [ ] **Holiday calendar.** Shift installments off holidays and non-meeting days. Fineract supports this.
+- [ ] **Grace period** and **loan cycles**: the 2nd, 3rd … loan for a member, with ceilings that grow each cycle.
+- [ ] **Member KYC**:
+  - nominee;
+  - photo;
+  - NID document upload;
+  - guarantor(s);
+  - member transfer between samities;
+  - member exit with a savings payout settled against loans.
+- [ ] **Reports**:
+  - per-field-officer portfolio;
+  - collection efficiency;
+  - MRA / PKSF statutory returns **(verify** formats**)**;
+  - a member passbook / statement.
+- [ ] **Bank and mobile-money accounts.** Cash-in-bank ledger accounts, bank deposits and withdrawals, and bKash/Nagad collections with a reference number.
+
+### P2: later
+
+- [ ] Credit bureau check (MRA MFI-CIB) before disbursement **(verify** API availability**)**
+- [ ] Inter-branch transactions and fund transfers between head office and branches
+- [ ] Fixed assets and depreciation
+- [ ] Data import from spreadsheets for migrating existing MFIs
+- [ ] A public REST API with an OpenAPI spec (also makes fuzzing possible, see below)
+
+---
+
+## TODO — security testing and hardening
+
+See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for what was already tested (18 findings fixed, 33-attack pass, 103 tests).
+
+### Automation (do first; there is no CI today)
+
+- [x] **GitHub Actions CI** on every push and PR ([ci.yml](../.github/workflows/ci.yml)). It runs:
+  - `npm run lint`;
+  - `npm test`;
+  - `npm run build`;
+  - `npm audit` (production dependencies: any advisory fails; all dependencies: high or critical fails).
+- [x] **SAST:** Semgrep in CI (`p/javascript`, `p/typescript`, `p/react`, `p/nodejs`, `p/owasp-top-ten`). Findings fail the build.
+- [x] **Secret scanning in CI:** gitleaks over the full history ([.gitleaks.toml](../.gitleaks.toml)).
+- [ ] **Secret scanning before commit:** a gitleaks pre-commit hook.
+- [x] **Dependency updates:** Dependabot for npm, GitHub Actions and the Docker base image ([dependabot.yml](../.github/dependabot.yml)).
+- [ ] **Container scan:** Trivy on the Docker image. Also run as a non-root user and use a read-only filesystem where possible.
+
+### Authentication and sessions
+
+- [ ] Move the session token from `localStorage` to an httpOnly, `Secure`, `SameSite=Strict` cookie, plus a CSRF token. *(Residual risk #2.)*
+- [ ] TOTP MFA for Admin and Branch Manager. *(Residual risk #3.)*
+- [x] Password policy: at least 10 characters, a common-password list, and no email name in the password.
+- [ ] Check new passwords against a breached-password list (for example, the Have I Been Pwned k-anonymity API).
+- [ ] Shared rate-limit store, such as Redis or a Postgres table, for running more than one instance. *(Residual risk #4.)*
+- [ ] Tests for the new features:
+  - privilege escalation through user management (a manager must not be able to create an admin, or users in another branch);
+  - password-reset token reuse and expiry.
+
+### Data protection
+
+- [ ] Encrypt NID and phone numbers at rest (column-level), and keep a blind index for the duplicate-NID check.
+- [ ] Postgres row-level security on `org_id`, as defence in depth behind the app's scoping.
+- [ ] Make the audit log tamper-evident: chain each row's hash to the previous one, and revoke `UPDATE`/`DELETE` on the table from the app's database role.
+- [ ] Encrypted backups with a **tested restore** drill, plus a retention policy.
+- [ ] Encrypt the offline cache in the PWA, or shorten its lifetime, for lost phones. *(Phase 3 residual risk.)*
+
+### Dynamic testing
+
+- [ ] OWASP ZAP baseline and full scan against a staging build. Use the production build, because development mode has no page CSP.
+- [ ] API fuzzing with Schemathesis, once the OpenAPI spec exists.
+- [ ] Concurrency and load test with k6. Run parallel collections on one loan and parallel collection-sheet submits, and confirm the books still balance.
+- [ ] Extend the attack suite to every new P0/P1 feature:
+  - approve your own loan (maker = checker);
+  - reverse a reversal;
+  - post into a closed period;
+  - exceed the rate cap through a product edit;
+  - write off another branch's loan.
+- [ ] A manual penetration test against **OWASP ASVS Level 2** before go-live.
+
+### Fraud and operations controls (microfinance-specific)
+
+- [ ] Maker–checker on disbursement, write-off, waiver, reversal and large withdrawals.
+- [ ] Alerts for:
+  - collections posted outside meeting days;
+  - the same officer repeatedly reversing entries;
+  - "ghost" members (duplicate phone or address);
+  - cash balance going negative.
+- [ ] A staff-rotation report: how long each officer has worked the same samity.

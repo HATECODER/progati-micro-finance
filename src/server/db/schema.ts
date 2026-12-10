@@ -63,6 +63,10 @@ export const users = pgTable('users', {
   role: text('role').$type<'ADMIN' | 'BRANCH_MANAGER' | 'FIELD_OFFICER' | 'ACCOUNTANT'>().notNull(),
   passwordHash: text('password_hash'),
   active: integer('active').notNull().default(1),
+  /** 1 after an admin sets a temporary password: the user must choose their own before doing anything else. */
+  mustChangePassword: integer('must_change_password').notNull().default(0),
+  passwordChangedAt: timestamp('password_changed_at', { withTimezone: true, mode: 'date' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 });
 
 export const sessions = pgTable(

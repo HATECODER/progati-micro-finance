@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type express from 'express';
-import { and, asc, eq, lt, or } from 'drizzle-orm';
-import { getDb } from '../db/client.ts';
+import { and, asc, eq, lt, ne, or } from 'drizzle-orm';
+import { getDb, type Executor } from '../db/client.ts';
 import { sessions, users } from '../db/schema.ts';
 import { toAuthUser } from '../db/repo.ts';
 import { config } from '../security.ts';
@@ -50,8 +50,17 @@ export async function revokeSession(token: string): Promise<void> {
 }
 
 /** Revoke every session of a user (logout-all, password change, role change). */
-export async function revokeUserSessions(userId: string): Promise<number> {
-  const rows = await getDb().delete(sessions).where(eq(sessions.userId, userId)).returning({ t: sessions.tokenHash });
+export async function revokeUserSessions(userId: string, ex: Executor = getDb()): Promise<number> {
+  const rows = await ex.delete(sessions).where(eq(sessions.userId, userId)).returning({ t: sessions.tokenHash });
+  return rows.length;
+}
+
+/** Revoke every session of a user except the one making the request (after a password change). */
+export async function revokeOtherSessions(userId: string, keepToken: string, ex: Executor = getDb()): Promise<number> {
+  const rows = await ex
+    .delete(sessions)
+    .where(and(eq(sessions.userId, userId), ne(sessions.tokenHash, hashToken(keepToken))))
+    .returning({ t: sessions.tokenHash });
   return rows.length;
 }
 
@@ -64,6 +73,18 @@ export async function sweepSessions(now = Date.now()): Promise<void> {
         lt(sessions.createdAt, new Date(now - config.sessionMaxAgeMs)),
       ),
     );
+}
+
+/** Paths (relative to /api) a user with a temporary password may still use. */
+const PASSWORD_CHANGE_ALLOWED = new Set(['/me', '/auth/change-password', '/auth/logout', '/auth/logout-all']);
+
+/** A user signed in with a temporary password may do nothing but set their own password (or sign out). */
+function passwordChangeGate(req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (req.authUser?.mustChangePassword && !PASSWORD_CHANGE_ALLOWED.has(req.path)) {
+    res.status(403).json({ error: 'You must change your password before continuing.', code: 'PASSWORD_CHANGE_REQUIRED' });
+    return;
+  }
+  next();
 }
 
 export function createAuthMiddleware(verifyToken?: TokenVerifier) {
@@ -97,7 +118,7 @@ export function createAuthMiddleware(verifyToken?: TokenVerifier) {
           }
           req.authUser = toAuthUser(user);
           req.authToken = token;
-          next();
+          passwordChangeGate(req, res, next);
           return;
         }
       }
@@ -112,7 +133,7 @@ export function createAuthMiddleware(verifyToken?: TokenVerifier) {
           if (u) {
             req.authUser = toAuthUser(u);
             req.authToken = token;
-            next();
+            passwordChangeGate(req, res, next);
             return;
           }
         }

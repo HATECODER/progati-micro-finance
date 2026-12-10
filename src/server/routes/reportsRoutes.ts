@@ -150,6 +150,7 @@ export function createReportsRouter() {
           b: members.branchId, total: sql<number>`count(*)::int`,
           active: sql<number>`count(*) filter (where ${members.status} = 'ACTIVE')::int`,
           female: sql<number>`count(*) filter (where ${members.gender} = 'F')::int`,
+          // nosemgrep: javascript.express.security.injection.raw-html-format.raw-html-format -- SQL comparison in a parameterised Drizzle sql template, not HTML
           newMembers: sql<number>`count(*) filter (where ${members.joinedAt} between ${from} and ${to})::int`,
         }).from(members).where(inArray(members.branchId, ids)).groupBy(members.branchId),
         db.select({ b: loans.branchId, v: sql<number>`count(distinct ${loans.memberId})::int` })
@@ -164,6 +165,7 @@ export function createReportsRouter() {
         db.select({
           b: loans.branchId, due: sql<number>`coalesce(sum(${dueAmt}),0)::int`,
           paid: sql<number>`coalesce(sum(${loanInstallments.principalPaid} + ${loanInstallments.serviceChargePaid}),0)::int`,
+          // nosemgrep: javascript.express.security.injection.raw-html-format.raw-html-format -- SQL comparison in a parameterised Drizzle sql template, not HTML
           arrears: sql<number>`coalesce(sum(${owed}) filter (where ${loanInstallments.dueDate} < ${to}),0)::int`,
         }).from(loanInstallments).innerJoin(loans, eq(loanInstallments.loanId, loans.id))
           .where(and(inArray(loans.branchId, ids), lte(loanInstallments.dueDate, to))).groupBy(loans.branchId),

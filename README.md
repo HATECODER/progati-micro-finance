@@ -9,6 +9,7 @@ A web application for managing microfinance operations, loans, savings, and memb
 - Savings deposits and withdrawals, with a lien against outstanding loans
 - **Double-entry accounting**: every cash movement posts a balanced journal entry. Includes trial balance, income statement and balance sheet.
 - Role-based access (Admin / Branch Manager / Field Officer / Accountant) with branch scoping
+- **Staff accounts**: admins and branch managers add staff, change roles and branches, deactivate accounts and reset passwords. New staff get a one-time temporary password and must choose their own at first sign-in.
 - Audit log of all sign-ins and money movements
 - **Loan products** with flat or **declining-balance** interest. Each product has amount and term limits, and the disbursement preview shows the **effective annual rate**, warning above 24%.
 - **Samity collection sheet**: a printable meeting sheet that posts a whole meeting's loan installments and savings in one transaction.
@@ -49,13 +50,15 @@ Logs are JSON lines, one per request, each with an `X-Request-Id`.
 | Command | |
 |---|---|
 | `npm run lint` | Type check |
-| `npm test` | Test suites: security, finance, schedule, accounting, persistence, phase 3 (products, collection sheet, receipts, SMS, MIS), a Phase 3 attack pass, and an 8-week simulated pilot |
+| `npm test` | Test suites: security, finance, schedule, accounting, persistence, phase 3 (products, collection sheet, receipts, SMS, MIS), a Phase 3 attack pass, user management, and an 8-week simulated pilot |
 | `npm run db:generate` | Generate a migration after editing `src/server/db/schema.ts` |
+
+**CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and pull request: type check, tests, production build, `npm audit`, Semgrep static analysis and gitleaks secret scanning. Dependabot opens weekly update PRs.
 
 **Code layout:** routes are in `src/server/routes`, the schema in `src/server/db/schema.ts`, loan maths in `src/server/loans/schedule.ts`, accounting in `src/server/accounting.ts`, background jobs in `src/server/jobs.ts`, SMS in `src/server/sms/`, and shared money operations in `src/server/services/payments.ts`. On the client, the offline queue is in `src/client/offlineQueue.ts` and the service worker in `public/sw.js`.
 
 ## Security notes
 
-- **Never set `DEMO_MODE=true` in production.** Outside demo mode, seeded users sign in with `SEED_USER_PASSWORD`.
+- **Never set `DEMO_MODE=true` in production.** Outside demo mode, seeded users sign in with `SEED_USER_PASSWORD` and must change it at first sign-in.
 - Set `TRUST_PROXY` only when running behind a reverse proxy.
 - See [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) for the audit findings and the permission matrix.

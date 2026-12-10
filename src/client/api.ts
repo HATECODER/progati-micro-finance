@@ -14,6 +14,8 @@ import type {
   Samity,
   TrialBalanceReport,
   SavingsTransaction,
+  StaffUser,
+  UserRole,
 } from '../shared/types.ts';
 import { useCallback, useState } from 'react';
 
@@ -385,4 +387,15 @@ export const api = {
   },
   getBalanceSheet: (asOf?: string) =>
     request<BalanceSheetReport>(`/api/reports/balance-sheet${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`),
+
+  // ---------- Staff accounts ----------
+  changePassword: (payload: { currentPassword: string; newPassword: string }) =>
+    request<{ ok: boolean; user: AuthUser }>('/api/auth/change-password', { method: 'POST', body: JSON.stringify(payload) }),
+  listUsers: () => request<{ users: StaffUser[] }>('/api/users'),
+  createUser: (payload: { name: string; nameBn: string; email: string; role: UserRole; branchId: string }) =>
+    request<{ user: StaffUser; temporaryPassword: string }>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUser: (id: string, changes: Partial<{ name: string; nameBn: string; role: UserRole; branchId: string; active: boolean }>) =>
+    request<{ user: StaffUser }>(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  resetUserPassword: (id: string) =>
+    request<{ temporaryPassword: string }>(`/api/users/${encodeURIComponent(id)}/reset-password`, { method: 'POST' }),
 };

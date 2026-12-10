@@ -43,6 +43,24 @@ export interface AuthUser {
   nameBn: string;
   email: string;
   role: UserRole;
+  /** The user signed in with a temporary password and must set their own before doing anything else. */
+  mustChangePassword: boolean;
+}
+
+/** A staff account as shown on the user-management screen (never includes the password hash). */
+export interface StaffUser {
+  id: string;
+  branchId: string;
+  name: string;
+  nameBn: string;
+  email: string;
+  role: UserRole;
+  active: boolean;
+  mustChangePassword: boolean;
+  passwordChangedAt: string | null;
+  createdAt: string;
+  /** Whether the signed-in user may edit this account or reset its password. */
+  manageable: boolean;
 }
 
 export type MemberStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';

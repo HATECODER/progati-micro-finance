@@ -1,5 +1,5 @@
 import express from 'express';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/client.ts';
 import { auditLog, branches, organizations, samities, users } from '../db/schema.ts';
@@ -54,6 +54,8 @@ export function createPublicRouter(options: { loginRateLimit?: boolean } = {}) {
           .select({ email: users.email, name: users.name, nameBn: users.nameBn, role: users.role, orgCode: organizations.code })
           .from(users)
           .innerJoin(organizations, eq(users.orgId, organizations.id))
+          // Only seeded accounts still on the demo password: not staff created in the app, nor anyone who changed it.
+          .where(and(eq(users.active, 1), eq(users.mustChangePassword, 0), isNull(users.passwordChangedAt)))
           .orderBy(asc(organizations.code), asc(users.id));
         body.demoAccounts = rows;
       }

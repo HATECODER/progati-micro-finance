@@ -139,7 +139,11 @@ export async function seedIfEmpty(db: Db): Promise<void> {
     for (const o of organizations) await createChartOfAccounts(tx, o.id);
     await tx.insert(t.branches).values(branches);
     await tx.insert(t.samities).values(samities);
-    await tx.insert(t.users).values(users.map((u) => ({ ...u, passwordHash: password ? hashPassword(password) : null })));
+    // Outside demo mode SEED_USER_PASSWORD is shared by every seeded account, so each person must replace it.
+    const mustChangePassword = config.demoMode ? 0 : 1;
+    await tx
+      .insert(t.users)
+      .values(users.map((u) => ({ ...u, passwordHash: password ? hashPassword(password) : null, mustChangePassword })));
     // Inserted oldest-last so default newest-first ordering shows mem-1 / loan-1 first.
     await tx.insert(t.members).values([...members].reverse().map((m) => ({ ...m, status: 'ACTIVE' as const })));
 

@@ -39,6 +39,62 @@ export function verifyPassword(password: string, stored: string | undefined): bo
   return crypto.timingSafeEqual(expected, actual);
 }
 
+// ---------- Password policy ----------
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 128;
+
+/** Common passwords and app-specific guesses. Lower-cased; compared after trimming. */
+const COMMON_PASSWORDS = new Set([
+  '1234567890', '12345678910', '0123456789', '1111111111', '0000000000', 'qwertyuiop', 'asdfghjkl;',
+  'password', 'password1', 'password12', 'password123', 'password1234', 'passw0rd123', 'p@ssw0rd123',
+  'iloveyou123', 'welcome123', 'welcome1234', 'admin12345', 'admin@1234', 'administrator', 'letmein123',
+  'qwerty1234', 'qwerty12345', 'abc1234567', 'abcd123456', 'bangladesh', 'bangladesh1', 'bangladesh123',
+  'dhaka12345', 'progoti123', 'progoti1234', 'progoti2026', 'progoti-demo-2026', 'microfinance', 'changeme123',
+]);
+
+/** Returns an error message, or null when the password is acceptable. */
+export function passwordProblem(password: string, context: { email?: string; name?: string } = {}): string | null {
+  if (password.length < PASSWORD_MIN_LENGTH) return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+  if (password.length > PASSWORD_MAX_LENGTH) return `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`;
+  const lower = password.trim().toLowerCase();
+  if (COMMON_PASSWORDS.has(lower)) return 'This password is too common. Choose another.';
+  if (/^(.)\1+$/.test(lower)) return 'Password cannot be one repeated character.';
+  const localPart = context.email?.split('@')[0]?.toLowerCase();
+  if (localPart && localPart.length >= 3 && lower.includes(localPart)) return 'Password cannot contain your email name.';
+  if (context.email && lower === context.email.toLowerCase()) return 'Password cannot be your email address.';
+  return null;
+}
+
+/** A random temporary password: 4 groups of 4 from an alphabet without look-alikes (0/O, 1/l/I). ~80 bits. */
+export function newTemporaryPassword(): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const chars: string[] = [];
+  while (chars.length < 16) {
+    // Rejection sampling keeps the distribution uniform.
+    const b = crypto.randomBytes(1)[0];
+    if (b < 256 - (256 % alphabet.length)) chars.push(alphabet[b % alphabet.length]);
+  }
+  return [0, 4, 8, 12].map((i) => chars.slice(i, i + 4).join('')).join('-');
+}
+
+// ---------- Staff management rules ----------
+/** Roles a manager may assign. Only an ADMIN can create or edit ADMIN / BRANCH_MANAGER accounts. */
+const MANAGER_ASSIGNABLE_ROLES: ReadonlySet<UserRole> = new Set<UserRole>(['FIELD_OFFICER', 'ACCOUNTANT']);
+
+export function canAssignRole(actor: AuthUser, role: UserRole): boolean {
+  if (actor.role === 'ADMIN') return true;
+  if (actor.role === 'BRANCH_MANAGER') return MANAGER_ASSIGNABLE_ROLES.has(role);
+  return false;
+}
+
+/** May `actor` manage the account `target` at all (view details, edit, reset password)? */
+export function canManageUser(actor: AuthUser, target: { orgId: string; branchId: string; role: UserRole }): boolean {
+  if (target.orgId !== actor.orgId) return false;
+  if (actor.role === 'ADMIN') return true;
+  if (actor.role === 'BRANCH_MANAGER') return target.branchId === actor.branchId && MANAGER_ASSIGNABLE_ROLES.has(target.role);
+  return false;
+}
+
 export function newSessionToken(): string {
   return `prg_${crypto.randomBytes(32).toString('base64url')}`;
 }
@@ -57,6 +113,7 @@ export const ROLE_PERMISSIONS = {
   'audit:view': ['ADMIN', 'BRANCH_MANAGER'],
   'reports:accounts': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
   'product:manage': ['ADMIN'],
+  'user:manage': ['ADMIN', 'BRANCH_MANAGER'],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type Permission = keyof typeof ROLE_PERMISSIONS;

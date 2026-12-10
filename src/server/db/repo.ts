@@ -1,14 +1,39 @@
 import { and, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import type { Executor } from './client.ts';
 import { loans, members, users } from './schema.ts';
-import type { AuthUser, Loan, Member } from '../../shared/types.ts';
+import type { AuthUser, Loan, Member, StaffUser } from '../../shared/types.ts';
 
 type MemberRow = typeof members.$inferSelect;
 type LoanRow = typeof loans.$inferSelect;
 type UserRow = typeof users.$inferSelect;
 
 export function toAuthUser(u: UserRow): AuthUser {
-  return { id: u.id, orgId: u.orgId, branchId: u.branchId, name: u.name, nameBn: u.nameBn, email: u.email, role: u.role };
+  return {
+    id: u.id,
+    orgId: u.orgId,
+    branchId: u.branchId,
+    name: u.name,
+    nameBn: u.nameBn,
+    email: u.email,
+    role: u.role,
+    mustChangePassword: u.mustChangePassword === 1,
+  };
+}
+
+export function toStaffUser(u: UserRow, manageable: boolean): StaffUser {
+  return {
+    id: u.id,
+    branchId: u.branchId,
+    name: u.name,
+    nameBn: u.nameBn,
+    email: u.email,
+    role: u.role,
+    active: u.active === 1,
+    mustChangePassword: u.mustChangePassword === 1,
+    passwordChangedAt: u.passwordChangedAt ? u.passwordChangedAt.toISOString() : null,
+    createdAt: u.createdAt.toISOString(),
+    manageable,
+  };
 }
 
 export function toLoan(l: LoanRow): Loan {
