@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allocatePayment, buildFlatSchedule, deriveLoanState, rowDue } from '../src/server/loans/schedule.ts';
+import { allocatePayment, buildDecliningSchedule, buildFlatSchedule, deriveLoanState, rowDue, unallocatePayment } from '../src/server/loans/schedule.ts';
 import { cashJournalLines } from '../src/server/accounting.ts';
 
 describe('flat schedule', () => {
@@ -70,5 +70,43 @@ describe('cash journal lines', () => {
       { category: 'SERVICE_CHARGE_INCOME', amount: 120 },
     ]);
     assert.deepEqual(lines, [{ code: '1010', debit: 1120 }, { code: '1200', credit: 1000 }, { code: '4100', credit: 120 }]);
+  });
+});
+
+describe('undoing payments (reversals)', () => {
+  // Deterministic pseudo-random numbers so a failure is reproducible.
+  function rng(seed: number) {
+    return () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+  }
+
+  test('undoing payments newest first restores every earlier state exactly (300 random loans)', () => {
+    const rand = rng(42);
+    for (let loanNo = 0; loanNo < 300; loanNo++) {
+      const count = 3 + Math.floor(rand() * 20);
+      const rows = loanNo % 2
+        ? buildFlatSchedule({ principal: 5000 + Math.floor(rand() * 50000), serviceCharge: Math.floor(rand() * 6000), count, frequency: 'WEEKLY', firstDueDate: '2026-01-05' })
+        : buildDecliningSchedule({ principal: 5000 + Math.floor(rand() * 50000), annualRate: 24, count, frequency: 'MONTHLY', firstDueDate: '2026-01-31' });
+      const total = rows.reduce((s, r) => s + rowDue(r), 0);
+      const snapshots: string[] = [JSON.stringify(rows)];
+      const payments: Array<{ amount: number; principal: number; serviceCharge: number }> = [];
+      let paid = 0;
+      while (paid < total && payments.length < 40) {
+        const amount = Math.min(total - paid, 1 + Math.floor(rand() * rowDue(rows[0]) * 2.5));
+        const a = allocatePayment(rows, amount, `2026-02-${String(1 + (payments.length % 28)).padStart(2, '0')}`);
+        payments.push({ amount, principal: a.principal, serviceCharge: a.serviceCharge });
+        paid += amount;
+        snapshots.push(JSON.stringify(rows));
+      }
+      for (let i = payments.length - 1; i >= 0; i--) {
+        const u = unallocatePayment(rows, payments[i].amount);
+        assert.equal(u.unallocated, 0);
+        assert.equal(u.principal, payments[i].principal, `loan ${loanNo} payment ${i}: principal`);
+        assert.equal(u.serviceCharge, payments[i].serviceCharge, `loan ${loanNo} payment ${i}: service charge`);
+        assert.equal(JSON.stringify(rows), snapshots[i], `loan ${loanNo}: state after undoing payment ${i}`);
+      }
+    }
   });
 });

@@ -111,6 +111,8 @@ export const ROLE_PERMISSIONS = {
   'savings:deposit': ['ADMIN', 'BRANCH_MANAGER', 'FIELD_OFFICER', 'ACCOUNTANT'],
   'savings:withdraw': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
   'ledger:entry': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
+  /** Reverse a posted collection, savings transaction or ledger entry (never one's own). */
+  'txn:reverse': ['ADMIN', 'BRANCH_MANAGER'],
   'samity:create': ['ADMIN', 'BRANCH_MANAGER'],
   'audit:view': ['ADMIN', 'BRANCH_MANAGER'],
   'reports:accounts': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],

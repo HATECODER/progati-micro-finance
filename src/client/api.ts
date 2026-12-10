@@ -13,6 +13,8 @@ import type {
   Organization,
   ParReport,
   PublicConfig,
+  Reversal,
+  ReversalPreview,
   Samity,
   TrialBalanceReport,
   SavingsTransaction,
@@ -172,6 +174,8 @@ export interface Receipt {
     outstandingAfter: number;
   };
   savings?: { type: 'DEPOSIT' | 'WITHDRAWAL'; balanceAfter: number; note?: string | null };
+  /** Present when the receipt was cancelled by a reversal. */
+  reversal?: { reversalNo: string; reason: string; date: string };
 }
 
 export interface MisRow {
@@ -411,6 +415,17 @@ export const api = {
   },
   getBalanceSheet: (asOf?: string) =>
     request<BalanceSheetReport>(`/api/reports/balance-sheet${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`),
+
+  // ---------- Reversals ----------
+  previewReversal: (referenceNo: string) =>
+    request<{ preview: ReversalPreview }>(`/api/reversals/preview?referenceNo=${encodeURIComponent(referenceNo)}`),
+  reverseEntry: (payload: { referenceNo: string; reason: string }, idempotencyKey: string) =>
+    request<{ reversal: Reversal; outstandingAfter?: number; balanceAfter?: number }>('/api/reversals', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(payload),
+    }),
+  listReversals: () => request<{ reversals: Reversal[] }>('/api/reversals'),
 
   // ---------- Staff accounts ----------
   changePassword: (payload: { currentPassword: string; newPassword: string }) =>

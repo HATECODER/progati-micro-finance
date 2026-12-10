@@ -10,6 +10,7 @@ import { audit } from '../audit.ts';
 import { monthBuckets } from '../finance.ts';
 import { requireIdempotency } from '../middleware/idempotency.ts';
 import { postSavings } from '../services/payments.ts';
+import { reversalLinks } from '../services/reversals.ts';
 import { config, isValidIsoDate, presentMember, requirePermission, todayIso } from '../security.ts';
 import type { DashboardSummary, LedgerCategory } from '../../shared/types.ts';
 
@@ -179,8 +180,14 @@ export function createFinanceAndPlatformRouter() {
         .from(savingsTransactions)
         .where(scopeWhere(user, savingsTransactions));
       const [bal] = await db.select({ v: sql<number>`coalesce(sum(${members.savingsBalance}), 0)::int` }).from(members).where(scopeWhere(user, members));
+      const links = await reversalLinks(db, user.orgId, transactions.map((t) => t.receiptNo), transactions.flatMap((t) => (t.reversalId ? [t.reversalId] : [])));
       res.json({
-        transactions: transactions.map(({ createdSeq: _s, recordedById: _r, ...t }) => ({ ...t, note: t.note ?? undefined })),
+        transactions: transactions.map(({ createdSeq: _s, recordedById: _r, reversalId, ...t }) => ({
+          ...t,
+          note: t.note ?? undefined,
+          reversedBy: links.reversedBy.get(t.receiptNo),
+          reversalOf: reversalId ? links.reversalOf.get(reversalId) : undefined,
+        })),
         summary: { totalBalance: int(bal.v), totalDeposits: int(tot.deposits), totalWithdrawals: int(tot.withdrawals) },
       });
     }),
@@ -232,8 +239,15 @@ export function createFinanceAndPlatformRouter() {
         })
         .from(ledgerEntries)
         .where(where);
+      const links = await reversalLinks(db, user.orgId, entries.map((e) => e.referenceNo), entries.flatMap((e) => (e.reversalId ? [e.reversalId] : [])));
       res.json({
-        entries: entries.map(({ createdSeq: _s, recordedById: _r, ...e }) => ({ ...e, memberId: e.memberId ?? undefined, loanId: e.loanId ?? undefined })),
+        entries: entries.map(({ createdSeq: _s, recordedById: _r, reversalId, ...e }) => ({
+          ...e,
+          memberId: e.memberId ?? undefined,
+          loanId: e.loanId ?? undefined,
+          reversedBy: links.reversedBy.get(e.referenceNo),
+          reversalOf: reversalId ? links.reversalOf.get(reversalId) : undefined,
+        })),
         totals: { totalInflow: int(t.inflow), totalOutflow: int(t.outflow), netBalance: int(t.inflow) - int(t.outflow) },
       });
     }),

@@ -1,9 +1,9 @@
 import express from 'express';
-import { and, asc, desc, eq, inArray, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/client.ts';
 import {
-  branches, installmentCollections, loanInstallments, loans, members, organizations, samities, savingsTransactions, smsOutbox,
+  branches, installmentCollections, loanInstallments, loans, members, organizations, reversals, samities, savingsTransactions, smsOutbox,
 } from '../db/schema.ts';
 import { ah, HttpError } from '../db/util.ts';
 import { requireIdempotency } from '../middleware/idempotency.ts';
@@ -151,17 +151,23 @@ export function createFieldRouter() {
       const receiptNo = req.params.receiptNo.slice(0, 40);
       const [org] = await db.select().from(organizations).where(eq(organizations.id, user.orgId));
       const orgInfo = { name: org.name, nameBn: org.nameBn, address: org.address, phone: org.phone, registrationNo: org.registrationNo };
+      // A reprinted receipt must say if it was cancelled.
+      const [rev] = await db
+        .select({ reversalNo: reversals.reversalReference, reason: reversals.reason, reversedAt: reversals.reversedAt })
+        .from(reversals)
+        .where(and(eq(reversals.orgId, user.orgId), eq(reversals.originalReference, receiptNo)));
+      const reversal = rev ? { reversalNo: rev.reversalNo, reason: rev.reason, date: rev.reversedAt.toISOString().slice(0, 10) } : undefined;
 
       const [col] = await db
         .select({ c: installmentCollections, loan: loans })
         .from(installmentCollections)
         .innerJoin(loans, eq(installmentCollections.loanId, loans.id))
-        .where(and(eq(installmentCollections.orgId, user.orgId), eq(installmentCollections.receiptNo, receiptNo)));
+        .where(and(eq(installmentCollections.orgId, user.orgId), eq(installmentCollections.receiptNo, receiptNo), isNull(installmentCollections.reversalId)));
       if (col) {
         if (!inScope(user, col.c)) throw new HttpError(404, 'Receipt not found');
         const member = await memberInfo(col.c.memberId);
         return void res.json({
-          kind: 'LOAN', receiptNo, date: col.c.collectedAt, amount: col.c.amount, collectedBy: col.c.collectedBy, org: orgInfo, member,
+          kind: 'LOAN', receiptNo, date: col.c.collectedAt, amount: col.c.amount, collectedBy: col.c.collectedBy, org: orgInfo, member, reversal,
           loan: {
             loanCode: col.loan.loanCode, productName: col.loan.productName, installmentNo: col.c.installmentNo, principalPortion: col.c.principalPortion,
             serviceChargePortion: col.c.serviceChargePortion, outstandingAfter: col.c.outstandingAfter ?? col.loan.totalPayable - col.loan.paidAmount,
@@ -172,11 +178,11 @@ export function createFieldRouter() {
       const [sav] = await db
         .select()
         .from(savingsTransactions)
-        .where(and(eq(savingsTransactions.orgId, user.orgId), eq(savingsTransactions.receiptNo, receiptNo)));
+        .where(and(eq(savingsTransactions.orgId, user.orgId), eq(savingsTransactions.receiptNo, receiptNo), isNull(savingsTransactions.reversalId)));
       if (sav && inScope(user, sav)) {
         const member = await memberInfo(sav.memberId);
         return void res.json({
-          kind: 'SAVINGS', receiptNo, date: sav.transactedAt, amount: sav.amount, collectedBy: sav.recordedBy, org: orgInfo, member,
+          kind: 'SAVINGS', receiptNo, date: sav.transactedAt, amount: sav.amount, collectedBy: sav.recordedBy, org: orgInfo, member, reversal,
           savings: { type: sav.type, balanceAfter: sav.balanceAfter, note: sav.note },
         });
       }

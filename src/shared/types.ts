@@ -181,6 +181,42 @@ export interface SavingsTransaction {
   recordedBy: string;
   receiptNo: string;
   note?: string;
+  /** REV number that cancelled this transaction, if any. */
+  reversedBy?: string;
+  /** For a reversal row: the receipt number it cancels. */
+  reversalOf?: string;
+}
+
+export type ReversalKind = 'LOAN_COLLECTION' | 'SAVINGS' | 'LEDGER_ENTRY';
+
+/** A posted reversal (the original entry stays; negative rows cancel it). */
+export interface Reversal {
+  id: string;
+  branchId: string;
+  kind: ReversalKind;
+  originalReference: string;
+  reversalReference: string;
+  amount: number;
+  reason: string;
+  memberId: string | null;
+  loanId: string | null;
+  originalDate: string;
+  originalRecordedBy: string;
+  reversedByName: string;
+  reversedAt: string;
+}
+
+/** What a reversal would do, and whether this user may make it. */
+export interface ReversalPreview {
+  kind: ReversalKind;
+  referenceNo: string;
+  date: string;
+  amount: number;
+  description: string;
+  recordedBy: string;
+  memberName: string | null;
+  /** Empty when the reversal is allowed. */
+  blockers: string[];
 }
 
 export type LedgerDirection = 'INFLOW' | 'OUTFLOW';
@@ -206,6 +242,10 @@ export interface LedgerEntry {
   memberId?: string;
   loanId?: string;
   recordedBy: string;
+  /** REV number that cancelled this entry, if any. */
+  reversedBy?: string;
+  /** For a reversal row: the reference number it cancels. */
+  reversalOf?: string;
 }
 
 export interface DashboardSummary {

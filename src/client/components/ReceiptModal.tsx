@@ -88,6 +88,13 @@ function ReceiptSlip({ r, lang }: { r: Receipt; lang: Lang }) {
         </p>
         <p className="mt-1.5 text-xs font-semibold tracking-wide text-[#18221E]">{kindLabel}</p>
       </header>
+      {r.reversal && (
+        // Printed too: a reprint of a cancelled receipt must never pass as proof of payment.
+        <p className="mb-2 rounded border-2 border-[#B93815] px-2 py-1 text-center text-xs font-bold text-[#B93815]">
+          {bn ? 'বাতিলকৃত' : 'CANCELLED'} · {r.reversal.reversalNo} · {formatDate(r.reversal.date, lang)}
+          <span className="block font-normal">{r.reversal.reason}</span>
+        </p>
+      )}
       {row(bn ? 'রশিদ নং' : 'Receipt No', r.receiptNo, true)}
       {row(bn ? 'তারিখ' : 'Date', formatDate(r.date, lang))}
       {r.member && row(bn ? 'সদস্য' : 'Member', `${r.member.memberCode} · ${bn ? r.member.fullNameBn : r.member.fullName}`)}

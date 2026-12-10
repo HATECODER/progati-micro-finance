@@ -4,6 +4,7 @@ import type { Branch, LedgerEntry, Member, SavingsTransaction } from '../../shar
 import { api, useIdempotencyKey } from '../api.ts';
 import { toCsv } from '../../shared/csv.ts';
 import { COPY, formatBDT, formatDate, type Lang } from '../i18n.ts';
+import { ReversalModal } from './ReversalModal.tsx';
 
 interface SavingsViewProps {
   members: Member[];
@@ -125,6 +126,8 @@ export function SavingsView({
           <div className="divide-y divide-[#F0F3EE]">
             {transactions.map((tx) => {
               const member = members.find((m) => m.id === tx.memberId);
+              // Effect on the member's savings; a reversal row's negative amount flips the sign.
+              const signed = (tx.type === 'DEPOSIT' ? 1 : -1) * tx.amount;
               return (
                 <div key={tx.id} className="flex items-center justify-between gap-4 py-3 text-sm">
                   <div>
@@ -146,15 +149,25 @@ export function SavingsView({
                       <span className="font-mono-num">{tx.receiptNo}</span> · {formatDate(tx.transactedAt, lang)}
                       {tx.note ? ` · ${tx.note}` : ''}
                     </p>
+                    {tx.reversedBy && (
+                      <span className="mt-1 inline-block rounded bg-[#F1F1EF] px-1.5 py-0.5 text-[11px] font-semibold text-[#5B6862]">
+                        {lang === 'bn' ? 'বাতিল' : 'Reversed'} · {tx.reversedBy}
+                      </span>
+                    )}
+                    {tx.reversalOf && (
+                      <span className="mt-1 inline-block rounded bg-[#FBEAE5] px-1.5 py-0.5 text-[11px] font-semibold text-[#B93815]">
+                        {lang === 'bn' ? 'রিভার্সাল' : 'Reversal of'} · {tx.reversalOf}
+                      </span>
+                    )}
                   </div>
                   <div className="text-right">
                     <p
-                      className={`font-mono-num font-semibold ${
-                        tx.type === 'DEPOSIT' ? 'text-[#0F5E48]' : 'text-[#B93815]'
+                      className={`font-mono-num font-semibold ${signed >= 0 ? 'text-[#0F5E48]' : 'text-[#B93815]'} ${
+                        tx.reversedBy ? 'line-through' : ''
                       }`}
                     >
-                      {tx.type === 'DEPOSIT' ? '+' : '-'}
-                      {formatBDT(tx.amount, lang)}
+                      {signed >= 0 ? '+' : '-'}
+                      {formatBDT(Math.abs(signed), lang)}
                     </p>
                     <p className="font-mono-num text-xs text-[#5B6862]">
                       {lang === 'bn' ? 'স্থিতি' : 'Bal'}: {formatBDT(tx.balanceAfter, lang)}
@@ -267,6 +280,8 @@ export function SavingsView({
 }
 
 interface LedgerViewProps {
+  /** Managers and admins may reverse entries (never their own; the server enforces this). */
+  canReverse: boolean;
   entries: LedgerEntry[];
   totals: { totalInflow: number; totalOutflow: number; netBalance: number };
   branches: Branch[];
@@ -275,7 +290,8 @@ interface LedgerViewProps {
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
-export function LedgerView({ entries, totals, branches, lang, onRefresh, onNotify }: LedgerViewProps) {
+export function LedgerView({ canReverse, entries, totals, branches, lang, onRefresh, onNotify }: LedgerViewProps) {
+  const [reverseRef, setReverseRef] = useState<string | null>(null);
   const t = COPY[lang];
   const [directionFilter, setDirectionFilter] = useState('ALL');
   const [search, setSearch] = useState('');
@@ -424,14 +440,31 @@ export function LedgerView({ entries, totals, branches, lang, onRefresh, onNotif
                 <th className="px-4 py-3 font-medium">{lang === 'bn' ? 'খাত / বিবরণ' : 'Category & Description'}</th>
                 <th className="px-4 py-3 font-medium">{lang === 'bn' ? 'এন্ট্রিকারী' : 'Recorded By'}</th>
                 <th className="px-4 py-3 text-right font-medium">{lang === 'bn' ? 'টাকা (৳)' : 'Amount (৳)'}</th>
+                {canReverse && <th className="px-4 py-3" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0F3EE]">
-              {filtered.map((entry) => (
-                <tr key={entry.id} className="hover:bg-[#FAFBF9]">
+              {filtered.map((entry, idx) => {
+                // Cash effect: inflows add, outflows subtract; a reversal row's negative amount flips it.
+                const signed = (entry.direction === 'INFLOW' ? 1 : -1) * entry.amount;
+                // One "Reverse" per reference (a collection has a principal row and a service-charge row).
+                const firstOfRef = filtered.findIndex((e) => e.referenceNo === entry.referenceNo) === idx;
+                const reversible = !entry.reversedBy && !entry.reversalOf && entry.category !== 'LOAN_DISBURSEMENT' && firstOfRef;
+                return (
+                <tr key={entry.id} className={`hover:bg-[#FAFBF9] ${entry.reversedBy ? 'text-[#8A948F]' : ''}`}>
                   <td className="px-4 py-3.5">
                     <p className="text-[#18221E]">{formatDate(entry.entryDate, lang)}</p>
                     <p className="font-mono-num text-xs text-[#5B6862]">{entry.referenceNo}</p>
+                    {entry.reversedBy && (
+                      <span className="mt-1 inline-block rounded bg-[#F1F1EF] px-1.5 py-0.5 text-[11px] font-semibold text-[#5B6862]">
+                        {lang === 'bn' ? 'বাতিল' : 'Reversed'} · {entry.reversedBy}
+                      </span>
+                    )}
+                    {entry.reversalOf && (
+                      <span className="mt-1 inline-block rounded bg-[#FBEAE5] px-1.5 py-0.5 text-[11px] font-semibold text-[#B93815]">
+                        {lang === 'bn' ? 'রিভার্সাল' : 'Reversal of'} · {entry.reversalOf}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="flex items-center gap-2">
@@ -446,19 +479,37 @@ export function LedgerView({ entries, totals, branches, lang, onRefresh, onNotif
                   </td>
                   <td className="px-4 py-3.5 text-xs text-[#5B6862]">{entry.recordedBy}</td>
                   <td
-                    className={`font-mono-num px-4 py-3.5 text-right font-semibold ${
-                      entry.direction === 'INFLOW' ? 'text-[#0F5E48]' : 'text-[#B93815]'
+                    className={`font-mono-num px-4 py-3.5 text-right font-semibold ${signed >= 0 ? 'text-[#0F5E48]' : 'text-[#B93815]'} ${
+                      entry.reversedBy ? 'line-through' : ''
                     }`}
                   >
-                    {entry.direction === 'INFLOW' ? '+' : '-'}
-                    {formatBDT(entry.amount, lang)}
+                    {signed >= 0 ? '+' : '-'}
+                    {formatBDT(Math.abs(signed), lang)}
                   </td>
+                  {canReverse && (
+                    <td className="px-4 py-3.5 text-right">
+                      {reversible && (
+                        <button
+                          type="button"
+                          onClick={() => setReverseRef(entry.referenceNo)}
+                          className="rounded-md border border-[#DCE2DA] px-2.5 py-1 text-xs font-semibold text-[#B93815] hover:bg-[#FBEAE5]"
+                        >
+                          {lang === 'bn' ? 'বাতিল' : 'Reverse'}
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
+
+      {reverseRef && (
+        <ReversalModal referenceNo={reverseRef} lang={lang} onClose={() => setReverseRef(null)} onDone={onRefresh} onNotify={onNotify} />
+      )}
 
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">

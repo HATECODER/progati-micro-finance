@@ -78,6 +78,35 @@ export function allocatePayment(rows: ScheduleRow[], amount: number, paidAt: str
   };
 }
 
+/**
+ * Undo the most recent payment of `amount`: the exact inverse of allocatePayment. allocatePayment
+ * fills installments oldest first, service charge before principal; so the last money in sits in the
+ * latest touched installment, principal before service charge. Removing in that order restores the
+ * schedule exactly as it was, provided no later payment was made (the caller enforces that).
+ */
+export function unallocatePayment(rows: ScheduleRow[], amount: number) {
+  let remaining = amount;
+  const allocations: Allocation[] = [];
+  for (const r of [...rows].sort((a, b) => b.installmentNo - a.installmentNo)) {
+    if (remaining <= 0) break;
+    const pr = Math.min(r.principalPaid, remaining);
+    remaining -= pr;
+    const sc = Math.min(r.serviceChargePaid, remaining);
+    remaining -= sc;
+    if (sc === 0 && pr === 0) continue;
+    r.principalPaid -= pr;
+    r.serviceChargePaid -= sc;
+    if (!rowSettled(r)) r.paidAt = null;
+    allocations.push({ installmentNo: r.installmentNo, principal: pr, serviceCharge: sc });
+  }
+  return {
+    allocations: allocations.reverse(),
+    principal: allocations.reduce((s, a) => s + a.principal, 0),
+    serviceCharge: allocations.reduce((s, a) => s + a.serviceCharge, 0),
+    unallocated: remaining,
+  };
+}
+
 export interface LoanState {
   paidAmount: number;
   principalPaid: number;

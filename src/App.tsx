@@ -441,6 +441,7 @@ export function App() {
 
           {activeTab === 'ledger' && (
             <LedgerView
+              canReverse={user?.role === 'ADMIN' || user?.role === 'BRANCH_MANAGER'}
               entries={ledgerData.entries}
               totals={ledgerData.totals}
               branches={branches}

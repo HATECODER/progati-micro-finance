@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   check,
   date,
   doublePrecision,
@@ -266,6 +267,10 @@ export const installmentCollections = pgTable('installment_collections', {
   receiptNo: text('receipt_no').notNull(),
   note: text('note'),
   outstandingAfter: integer('outstanding_after'),
+  /** Set on the negative row a reversal writes; null on ordinary collections. */
+  reversalId: text('reversal_id').references((): AnyPgColumn => reversals.id),
+  /** Insertion order: only the latest collection on a loan can be reversed. */
+  createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
 });
 
 export const savingsTransactions = pgTable(
@@ -283,6 +288,8 @@ export const savingsTransactions = pgTable(
     recordedById: text('recorded_by_id'),
     receiptNo: text('receipt_no').notNull(),
     note: text('note'),
+    /** Set on the negative row a reversal writes; null on ordinary transactions. */
+    reversalId: text('reversal_id').references((): AnyPgColumn => reversals.id),
     createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
   },
   (t) => [index('savings_scope_idx').on(t.orgId, t.branchId)],
@@ -315,6 +322,8 @@ export const ledgerEntries = pgTable(
     loanId: text('loan_id'),
     recordedBy: text('recorded_by').notNull(),
     recordedById: text('recorded_by_id'),
+    /** Set on the negative rows a reversal writes; null on ordinary entries. */
+    reversalId: text('reversal_id').references((): AnyPgColumn => reversals.id),
     createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
   },
   (t) => [index('ledger_scope_idx').on(t.orgId, t.branchId, t.entryDate)],
@@ -333,6 +342,44 @@ export const accounts = pgTable(
     type: text('type').$type<'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE'>().notNull(),
   },
   (t) => [uniqueIndex('accounts_org_code_uq').on(t.orgId, t.code)],
+);
+
+/**
+ * Reversals. Nothing posted is ever edited or deleted: a reversal writes negative rows (same category)
+ * to the cash book and the source table, and a mirror-image journal entry, all dated the day it is made.
+ */
+export const reversals = pgTable(
+  'reversals',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    kind: text('kind').$type<'LOAN_COLLECTION' | 'SAVINGS' | 'LEDGER_ENTRY'>().notNull(),
+    /** Receipt or voucher number of what was reversed. */
+    originalReference: text('original_reference').notNull(),
+    /** REV-xxxxx: the reference of the reversal's own cash-book and journal rows. */
+    reversalReference: text('reversal_reference').notNull(),
+    amount: integer('amount').notNull(),
+    reason: text('reason').notNull(),
+    memberId: text('member_id').references(() => members.id),
+    loanId: text('loan_id').references(() => loans.id),
+    originalDate: date('original_date', { mode: 'string' }).notNull(),
+    originalRecordedById: text('original_recorded_by_id'),
+    originalRecordedBy: text('original_recorded_by').notNull(),
+    reversedById: text('reversed_by_id').notNull().references(() => users.id),
+    reversedByName: text('reversed_by_name').notNull(),
+    reversedAt: timestamp('reversed_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    // Each entry can be reversed once; concurrent attempts fail on this index.
+    uniqueIndex('reversals_org_original_uq').on(t.orgId, t.originalReference),
+    uniqueIndex('reversals_org_reference_uq').on(t.orgId, t.reversalReference),
+    index('reversals_scope_idx').on(t.orgId, t.branchId),
+    check('reversals_amount_positive', sql`${t.amount} > 0`),
+    // Nobody reverses their own entry: enforced by the database as well as the API.
+    check('reversals_not_own_entry', sql`${t.originalRecordedById} is null or ${t.originalRecordedById} <> ${t.reversedById}`),
+  ],
 );
 
 export const journalEntries = pgTable(

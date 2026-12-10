@@ -36,6 +36,13 @@
       "when": 1796924800060,
       "tag": "0004_loan_applications",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796925797699,
+      "tag": "0005_reversals",
+      "breakpoints": true
     }
   ]
 }

@@ -27,6 +27,8 @@ export const smsTemplates = {
     `${p.org}: কিস্তি ${tk(p.amount)} জমা হয়েছে। রশিদ ${p.receiptNo}। অবশিষ্ট ঋণ ${tk(p.outstanding)}। ধন্যবাদ।`,
   savings: (p: { org: string; type: 'DEPOSIT' | 'WITHDRAWAL'; amount: number; receiptNo: string; balance: number }) =>
     `${p.org}: সঞ্চয় ${p.type === 'DEPOSIT' ? 'জমা' : 'উত্তোলন'} ${tk(p.amount)}। রশিদ ${p.receiptNo}। বর্তমান সঞ্চয় ${tk(p.balance)}।`,
+  reversal: (p: { org: string; amount: number; receiptNo: string; reversalNo: string }) =>
+    `${p.org}: আপনার ${tk(p.amount)} লেনদেন (রশিদ ${p.receiptNo}) বাতিল করা হয়েছে (${p.reversalNo})। প্রশ্ন থাকলে শাখায় যোগাযোগ করুন।`,
   reminder: (p: { org: string; amount: number; dueDate: string; loanCode: string }) =>
     `${p.org}: আগামীকাল (${p.dueDate}) ঋণ ${p.loanCode}-এর কিস্তি ${tk(p.amount)} পরিশোধের তারিখ।`,
   overdue: (p: { org: string; amount: number; loanCode: string }) =>

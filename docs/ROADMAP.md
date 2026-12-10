@@ -40,7 +40,8 @@ The core ledger and the collection flow match Fineract's level. The gaps are in 
   - a *different* branch manager or admin approves or rejects;
   - disbursement happens as a separate step, and is the only one that moves money.
 - [ ] **Approval limits.** Loans above an amount set by the organization need an admin's approval, not a branch manager's.
-- [ ] **Reversals.** Reverse a mistaken collection, deposit or ledger entry. The reversal posts a contra journal entry, requires a stated reason and is written to the audit log. Never delete or edit a posted entry. *(No reversal path exists today.)*
+- [x] **Reversals.** Reverse a mistaken collection, deposit, withdrawal or manual ledger entry. Each reversal posts a contra journal entry, requires a stated reason and is written to the audit log. Nothing posted is ever edited or deleted.
+- [ ] **Disbursement reversal.** Reverse a loan disbursed in error, allowed only before any collection on it.
 - [ ] **Day-end / month-end close.**
   - Lock posted periods, so nothing can be back-dated into a closed day.
   - Reconcile each branch's cash book against the journal.
@@ -138,7 +139,8 @@ See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for what was already tested (18 findi
 ### Fraud and operations controls (microfinance-specific)
 
 - [x] Maker–checker on loan disbursement.
-- [ ] Maker–checker on write-off, waiver, reversal and large withdrawals.
+- [x] Maker–checker on reversals: nobody can reverse an entry they recorded.
+- [ ] Maker–checker on write-off, waiver and large withdrawals.
 - [ ] Alerts for:
   - collections posted outside meeting days;
   - the same officer repeatedly reversing entries;
