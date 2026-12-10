@@ -50,6 +50,7 @@ Also added:
 | Close a day (cash count) | ✓ | own branch | | |
 | Reopen the latest day close | ✓ | | | |
 | Close a month (final) | ✓ | | | |
+| Close a fiscal year (final) | ✓ | | | |
 | View day and month closes | ✓ | ✓ | | ✓ |
 | Collect installment | ✓ | ✓ | ✓ | |
 | Savings deposit | ✓ | ✓ | ✓ | ✓ |
@@ -102,6 +103,7 @@ Also added:
 - **Cash count.** The close records the cash per the books and the cash counted. A difference needs an explanation of at least 10 characters, and a database check enforces this too.
 - **Reopen.** Admin only, only the latest close of a branch, never inside a closed month, with a reason. It is audited and the old close stays in the history.
 - **Month close.** Admin only, once the month has ended and every branch is day-closed through its end. Months close in order, each once (unique index). It is final, and it stores a snapshot of the trial balance, income statement and per-branch cash.
+- **Fiscal year close** (`src/server/fiscalYear.ts`, `tests/fiscal-year.test.ts`, 5 tests). Admin only. The year must have ended, every month in it must be month-closed, and years close in order, once each (unique index). Each branch gets a closing journal entry dated the year end that moves every income and expense balance into Accumulated Surplus (3200). These are the only postings allowed into a closed period: `postJournal` marks them explicitly, and the database trigger accepts one only if a matching `fiscal_year_closes` row (same id, organization and date) exists. The income statement leaves closing entries out, so a closed year still reports its own income and expenses. Month closes and fiscal-year closes are append-only at the database level.
 - **Business date.** "Today" is computed in `BUSINESS_TIMEZONE` (default Asia/Dhaka). Before this, between midnight and 06:00 in Dhaka the server still used the previous (UTC) day.
 
 **Loan approval workflow** (`src/server/routes/loanApplicationRoutes.ts`, `tests/loan-applications.test.ts`, 23 tests):
@@ -155,6 +157,6 @@ At the end it also checks every receipt, SMS receipt and skip counts, reminder d
 ```bash
 npm install
 npm run lint        # tsc --noEmit
-npm test            # 178 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, 8-week pilot
+npm test            # 183 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, fiscal year, 8-week pilot
 npm audit --omit=dev
 ```

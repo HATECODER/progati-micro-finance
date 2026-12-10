@@ -119,6 +119,8 @@ export const ROLE_PERMISSIONS = {
   'period:reopenDay': ['ADMIN'],
   /** Close a month for the whole organization (final). */
   'period:closeMonth': ['ADMIN'],
+  /** Close a fiscal year: carry income and expenses into Accumulated Surplus (final). */
+  'period:closeYear': ['ADMIN'],
   'samity:create': ['ADMIN', 'BRANCH_MANAGER'],
   'audit:view': ['ADMIN', 'BRANCH_MANAGER'],
   'reports:accounts': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],

@@ -4,6 +4,8 @@ import type {
   BranchCloseStatus,
   DayClose,
   DayClosePreview,
+  FiscalYearClose,
+  FiscalYearPreview,
   MonthClose,
   MonthClosePreview,
   DashboardSummary,
@@ -29,6 +31,17 @@ import type {
 import { useCallback, useState } from 'react';
 
 const TOKEN_STORAGE_KEY = 'progoti_auth_token';
+
+export interface PeriodCloseList {
+  today: string;
+  fiscalYearStartMonth: number;
+  /** The next fiscal year to close. */
+  nextFiscalYear: { endYear: number; label: string; startDate: string; endDate: string };
+  branches: BranchCloseStatus[];
+  dayCloses: DayClose[];
+  monthCloses: MonthClose[];
+  yearCloses: FiscalYearClose[];
+}
 
 export function getStoredToken(): string {
   return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
@@ -434,7 +447,7 @@ export const api = {
 
   // ---------- Day-end and month-end close ----------
   listPeriodCloses: () =>
-    request<{ today: string; branches: BranchCloseStatus[]; dayCloses: DayClose[]; monthCloses: MonthClose[] }>('/api/period-closes'),
+    request<PeriodCloseList>('/api/period-closes'),
   previewDayClose: (branchId: string, date: string) =>
     request<{ preview: DayClosePreview }>(`/api/period-closes/day/preview?branchId=${encodeURIComponent(branchId)}&date=${encodeURIComponent(date)}`),
   closeDay: (payload: { branchId: string; closeDate: string; countedCash: number; note?: string }) =>
@@ -445,6 +458,9 @@ export const api = {
     request<{ preview: MonthClosePreview }>(`/api/period-closes/month/preview?month=${encodeURIComponent(month)}`),
   closeMonth: (month: string) =>
     request<{ monthClose: MonthClose }>('/api/period-closes/month', { method: 'POST', body: JSON.stringify({ month }) }),
+  previewYearClose: (endYear: number) => request<{ preview: FiscalYearPreview }>(`/api/period-closes/year/preview?endYear=${endYear}`),
+  closeYear: (endYear: number) =>
+    request<{ yearClose: FiscalYearClose }>('/api/period-closes/year', { method: 'POST', body: JSON.stringify({ endYear }) }),
 
   // ---------- Staff accounts ----------
   changePassword: (payload: { currentPassword: string; newPassword: string }) =>

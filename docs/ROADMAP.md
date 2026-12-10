@@ -48,7 +48,7 @@ The core ledger and the collection flow match Fineract's level. The gaps are in 
   - Only an admin can reopen a day, and only the latest close, with a reason.
   - An admin closes a month once every branch is day-closed through its end. Months close in order; a month close is final and stores a snapshot of the trial balance, income statement and branch cash.
   - The business date follows `BUSINESS_TIMEZONE` (default Asia/Dhaka), not UTC.
-- [ ] **Fiscal year close.** Carry profit and loss into retained surplus.
+- [x] **Fiscal year close.** An admin closes a fiscal year (July–June by default, set per organization) once every month in it is closed. A closing entry per branch, dated the year end, carries income and expenses into Accumulated Surplus (3200). Years close in order, once, and finally.
 - [ ] **Enforce the interest-rate ceiling.** Turn the >24% warning into a hard block, configurable per organization. **(verify** the current MRA circular**)**
 
 ### P1: parity with established MFI systems

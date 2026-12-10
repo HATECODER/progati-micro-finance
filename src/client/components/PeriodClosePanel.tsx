@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CalendarCheck, Lock, RotateCcw, X } from 'lucide-react';
-import type { BranchCloseStatus, DayClose, DayClosePreview, MonthClose, MonthClosePreview, UserRole } from '../../shared/types.ts';
-import { api } from '../api.ts';
+import type { BranchCloseStatus, DayClose, DayClosePreview, FiscalYearPreview, MonthClosePreview, UserRole } from '../../shared/types.ts';
+import { api, type PeriodCloseList } from '../api.ts';
 import { formatBDT, formatDate, type Lang } from '../i18n.ts';
 
 const NOTE_MIN = 10;
@@ -26,10 +26,11 @@ function errorText(err: unknown, fallback: string) {
 /** Day-end cash count and close per branch, reopen (admin) and month-end close (admin). */
 export function PeriodClosePanel({ role, lang, onChanged, onNotify }: PeriodClosePanelProps) {
   const bn = lang === 'bn';
-  const [data, setData] = useState<{ today: string; branches: BranchCloseStatus[]; dayCloses: DayClose[]; monthCloses: MonthClose[] } | null>(null);
+  const [data, setData] = useState<PeriodCloseList | null>(null);
   const [closing, setClosing] = useState<BranchCloseStatus | null>(null);
   const [reopening, setReopening] = useState<DayClose | null>(null);
   const [monthOpen, setMonthOpen] = useState(false);
+  const [yearOpen, setYearOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const canClose = role === 'ADMIN' || role === 'BRANCH_MANAGER';
   const isAdmin = role === 'ADMIN';
@@ -60,6 +61,7 @@ export function PeriodClosePanel({ role, lang, onChanged, onNotify }: PeriodClos
   const latestClosedId = new Map<string, string>();
   for (const d of data.dayCloses) if (d.status === 'CLOSED' && !latestClosedId.has(d.branchId)) latestClosedId.set(d.branchId, d.id);
   const lastMonth = data.monthCloses[0];
+  const lastYear = data.yearCloses[0];
 
   return (
     <div className="rounded-xl border border-[#DCE2DA] bg-white p-5">
@@ -72,11 +74,21 @@ export function PeriodClosePanel({ role, lang, onChanged, onNotify }: PeriodClos
               {bn ? `মাস বন্ধ: ${lastMonth.month}` : `Month closed: ${lastMonth.month}`}
             </span>
           )}
+          {lastYear && (
+            <span className="rounded-full bg-[#EEF1ED] px-2 py-0.5 text-xs text-[#18221E]">
+              {bn ? `অর্থবছর বন্ধ: ${lastYear.label}` : `Fiscal year closed: ${lastYear.label}`}
+            </span>
+          )}
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => setShowHistory((v) => !v)} className="rounded-lg border border-[#DCE2DA] px-3 py-1.5 text-xs font-medium text-[#5B6862] hover:bg-[#FAFBF9]">
             {showHistory ? (bn ? 'ইতিহাস লুকান' : 'Hide history') : bn ? 'ইতিহাস' : 'History'}
           </button>
+          {isAdmin && (
+            <button type="button" onClick={() => setYearOpen(true)} className="rounded-lg border border-[#18221E] px-3 py-1.5 text-xs font-semibold text-[#18221E] hover:bg-[#FAFBF9]">
+              {bn ? 'অর্থবছর বন্ধ করুন' : 'Close fiscal year'}
+            </button>
+          )}
           {isAdmin && (
             <button type="button" onClick={() => setMonthOpen(true)} className="rounded-lg bg-[#18221E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-black">
               {bn ? 'মাস বন্ধ করুন' : 'Close a month'}
@@ -156,6 +168,7 @@ export function PeriodClosePanel({ role, lang, onChanged, onNotify }: PeriodClos
 
       {closing && <CloseDayModal branch={closing} today={data.today} lang={lang} onClose={() => setClosing(null)} onDone={done} onNotify={onNotify} />}
       {reopening && <ReopenModal close={reopening} branch={branchName(reopening.branchId)} lang={lang} onClose={() => setReopening(null)} onDone={done} onNotify={onNotify} />}
+      {yearOpen && <YearCloseModal next={data.nextFiscalYear.endYear} branchName={branchName} lang={lang} onClose={() => setYearOpen(false)} onDone={done} onNotify={onNotify} />}
       {monthOpen && <MonthCloseModal suggested={previousMonth(data.today)} lang={lang} onClose={() => setMonthOpen(false)} onDone={done} onNotify={onNotify} />}
     </div>
   );
@@ -416,6 +429,98 @@ function MonthCloseModal({ suggested, lang, onClose, onDone, onNotify }: ActionM
             className="rounded-lg bg-[#18221E] px-4 py-2 text-sm font-semibold text-white hover:bg-black disabled:opacity-50"
           >
             {submitting ? (bn ? 'প্রক্রিয়াধীন...' : 'Processing...') : bn ? 'মাস বন্ধ করুন' : 'Close month'}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+function YearCloseModal({ next, branchName, lang, onClose, onDone, onNotify }: ActionModalProps & { next: number; branchName: (id: string) => string }) {
+  const bn = lang === 'bn';
+  const [preview, setPreview] = useState<FiscalYearPreview | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    api
+      .previewYearClose(next)
+      .then((r) => setPreview(r.preview))
+      .catch((err) => onNotify(errorText(err, 'Failed to load'), true));
+  }, [next, onNotify]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!preview) return;
+    setSubmitting(true);
+    try {
+      await api.closeYear(next);
+      onClose();
+      await onDone(bn ? `অর্থবছর ${preview.label} বন্ধ হয়েছে।` : `Fiscal year ${preview.label} closed.`);
+    } catch (err) {
+      onNotify(errorText(err, 'Fiscal year close failed'), true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const s = preview?.snapshot;
+  return (
+    <ModalShell title={bn ? `অর্থবছর বন্ধ${preview ? ` — ${preview.label}` : ''}` : `Close fiscal year${preview ? ` ${preview.label}` : ''}`} lang={lang} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        {!preview && <p className="text-sm text-[#5B6862]">{bn ? 'লোড হচ্ছে...' : 'Loading...'}</p>}
+        {preview && s && (
+          <>
+            <p className="text-sm text-[#5B6862]">
+              {formatDate(preview.startDate, lang)} – {formatDate(preview.endDate, lang)}
+            </p>
+            <table className="w-full text-left text-xs">
+              <thead className="text-[#5B6862]">
+                <tr>
+                  <th className="py-1 pr-2">{bn ? 'শাখা' : 'Branch'}</th>
+                  <th className="py-1 pr-2 text-right">{bn ? 'আয়' : 'Income'}</th>
+                  <th className="py-1 pr-2 text-right">{bn ? 'ব্যয়' : 'Expenses'}</th>
+                  <th className="py-1 text-right">{bn ? 'উদ্বৃত্ত' : 'Surplus'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EEF1EC]">
+                {s.branches.map((b) => (
+                  <tr key={b.branchId}>
+                    <td className="py-1 pr-2">{branchName(b.branchId)}</td>
+                    <td className="font-mono-num py-1 pr-2 text-right">{formatBDT(b.income, lang)}</td>
+                    <td className="font-mono-num py-1 pr-2 text-right">{formatBDT(b.expenses, lang)}</td>
+                    <td className={`font-mono-num py-1 text-right ${b.surplus < 0 ? 'text-[#B93815]' : ''}`}>{formatBDT(b.surplus, lang)}</td>
+                  </tr>
+                ))}
+                <tr className="font-semibold">
+                  <td className="py-1 pr-2">{bn ? 'মোট' : 'Total'}</td>
+                  <td className="font-mono-num py-1 pr-2 text-right">{formatBDT(s.totalIncome, lang)}</td>
+                  <td className="font-mono-num py-1 pr-2 text-right">{formatBDT(s.totalExpenses, lang)}</td>
+                  <td className={`font-mono-num py-1 text-right ${s.surplus < 0 ? 'text-[#B93815]' : ''}`}>{formatBDT(s.surplus, lang)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </>
+        )}
+        {preview && preview.blockers.length > 0 && <Blockers items={preview.blockers} />}
+        {preview && preview.blockers.length === 0 && (
+          <label className="flex items-start gap-2 text-sm text-[#18221E]">
+            <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-0.5" />
+            {bn
+              ? 'আয় ও ব্যয়ের হিসাব শূন্য করে উদ্বৃত্ত "সঞ্চিত উদ্বৃত্ত" হিসাবে স্থানান্তর হবে। এটি চূড়ান্ত।'
+              : 'Income and expense accounts are closed into Accumulated Surplus (3200). This is final.'}
+          </label>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="rounded-lg border border-[#DCE2DA] px-4 py-2 text-sm font-medium text-[#5B6862] hover:bg-[#FAFBF9]">
+            {bn ? 'বাতিল' : 'Cancel'}
+          </button>
+          <button
+            type="submit"
+            disabled={!preview || preview.blockers.length > 0 || !confirm || submitting}
+            className="rounded-lg bg-[#18221E] px-4 py-2 text-sm font-semibold text-white hover:bg-black disabled:opacity-50"
+          >
+            {submitting ? (bn ? 'প্রক্রিয়াধীন...' : 'Processing...') : bn ? 'অর্থবছর বন্ধ করুন' : 'Close fiscal year'}
           </button>
         </div>
       </form>

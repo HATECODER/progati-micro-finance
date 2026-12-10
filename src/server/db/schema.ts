@@ -27,7 +27,9 @@ export const organizations = pgTable('organizations', {
   defaultInterestRate: doublePrecision('default_interest_rate').notNull(),
   savingsLienRate: doublePrecision('savings_lien_rate').notNull().default(10),
   currency: text('currency').$type<'BDT'>().notNull().default('BDT'),
-});
+  /** First month of the fiscal year (7 = July, Bangladesh's July–June year). */
+  fiscalYearStartMonth: integer('fiscal_year_start_month').notNull().default(7),
+}, (t) => [check('organizations_fy_start_month', sql`${t.fiscalYearStartMonth} between 1 and 12`)]);
 
 export const branches = pgTable('branches', {
   id: text('id').primaryKey(),
@@ -442,6 +444,28 @@ export const monthCloses = pgTable(
     snapshot: jsonb('snapshot').notNull(),
   },
   (t) => [uniqueIndex('month_closes_org_month_uq').on(t.orgId, t.month)],
+);
+
+/**
+ * Fiscal year close: closing journal entries (one per branch, dated the year end) move every income and
+ * expense balance into Accumulated Surplus (3200). Final, once per year, in order.
+ */
+export const fiscalYearCloses = pgTable(
+  'fiscal_year_closes',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    /** e.g. 2025-26 */
+    label: text('label').notNull(),
+    startDate: date('start_date', { mode: 'string' }).notNull(),
+    endDate: date('end_date', { mode: 'string' }).notNull(),
+    closedById: text('closed_by_id').notNull().references(() => users.id),
+    closedByName: text('closed_by_name').notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    /** Income, expenses and surplus carried, per branch and in total. */
+    snapshot: jsonb('snapshot').notNull(),
+  },
+  (t) => [uniqueIndex('fiscal_year_closes_org_end_uq').on(t.orgId, t.endDate)],
 );
 
 export const journalEntries = pgTable(

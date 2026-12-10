@@ -2,14 +2,15 @@ import express from 'express';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, type Executor } from '../db/client.ts';
-import { branchDayCloses, branches, monthCloses } from '../db/schema.ts';
+import { branchDayCloses, branches, fiscalYearCloses, monthCloses } from '../db/schema.ts';
 import { ah, HttpError, isUniqueViolation, makeId, scopeWhere } from '../db/util.ts';
-import { incomeStatement, trialBalance } from '../accounting.ts';
+import { incomeStatement, postJournal, trialBalance, YEAR_CLOSE_SOURCE } from '../accounting.ts';
 import { audit } from '../audit.ts';
 import { addDays } from '../finance.ts';
 import { branchCash, latestDayClose, latestMonthClose, lockDateFor } from '../periods.ts';
+import { fiscalEndYearOf, fiscalStartMonth, fiscalYear, fiscalYearFacts } from '../fiscalYear.ts';
 import { inScope, requirePermission, todayIso } from '../security.ts';
-import type { AuthUser, BranchCloseStatus, DayClose, DayClosePreview, MonthClose, MonthClosePreview, MonthCloseSnapshot } from '../../shared/types.ts';
+import type { AuthUser, BranchCloseStatus, DayClose, DayClosePreview, FiscalYearClose, FiscalYearSnapshot, MonthClose, MonthClosePreview, MonthCloseSnapshot } from '../../shared/types.ts';
 
 /** A non-zero cash difference must be explained with at least this many characters (mirrors the DB check). */
 export const DIFFERENCE_NOTE_MIN = 10;
@@ -28,6 +29,8 @@ const closeDaySchema = z
   .strict();
 const reopenSchema = z.object({ reason: z.string().trim().min(5, 'Give a reason (at least 5 characters).').max(500) }).strict();
 const closeMonthSchema = z.object({ month: monthStr }).strict();
+const endYear = z.coerce.number().int().min(2000).max(2100);
+const closeYearSchema = z.object({ endYear: z.number().int().min(2000).max(2100) }).strict();
 
 /** Last calendar day of a YYYY-MM month. */
 export function monthEnd(month: string): string {
@@ -57,6 +60,10 @@ function presentDayClose(r: typeof branchDayCloses.$inferSelect): DayClose {
     reopenedAt: r.reopenedAt ? r.reopenedAt.toISOString() : null,
     reopenReason: r.reopenReason,
   };
+}
+
+function presentYearClose(r: typeof fiscalYearCloses.$inferSelect): FiscalYearClose {
+  return { id: r.id, label: r.label, startDate: r.startDate, endDate: r.endDate, closedByName: r.closedByName, closedAt: r.closedAt.toISOString(), snapshot: r.snapshot as FiscalYearSnapshot };
 }
 
 function presentMonthClose(r: typeof monthCloses.$inferSelect): MonthClose {
@@ -135,7 +142,21 @@ export function createPeriodCloseRouter() {
       }
       const days = await db.select().from(branchDayCloses).where(scopeWhere(user, branchDayCloses)).orderBy(desc(branchDayCloses.createdSeq)).limit(200);
       const months = await db.select().from(monthCloses).where(eq(monthCloses.orgId, user.orgId)).orderBy(desc(monthCloses.month)).limit(60);
-      res.json({ today: todayIso(), branches: status, dayCloses: days.map(presentDayClose), monthCloses: months.map(presentMonthClose) });
+      const years = await db.select().from(fiscalYearCloses).where(eq(fiscalYearCloses.orgId, user.orgId)).orderBy(desc(fiscalYearCloses.endDate)).limit(20);
+      // The next fiscal year to close: after the last one closed, else the last one that has ended.
+      const startMonth = await fiscalStartMonth(db, user.orgId);
+      const today = todayIso();
+      const lastEnded = fiscalEndYearOf(startMonth, today) - 1;
+      const nextFiscalEndYear = years[0] ? fiscalEndYearOf(startMonth, years[0].endDate) + 1 : lastEnded;
+      res.json({
+        today,
+        fiscalYearStartMonth: startMonth,
+        nextFiscalYear: { endYear: nextFiscalEndYear, ...fiscalYear(startMonth, nextFiscalEndYear) },
+        branches: status,
+        dayCloses: days.map(presentDayClose),
+        monthCloses: months.map(presentMonthClose),
+        yearCloses: years.map(presentYearClose),
+      });
     }),
   );
 
@@ -261,6 +282,54 @@ export function createPeriodCloseRouter() {
         res.status(201).json({ monthClose: presentMonthClose(row) });
       } catch (err) {
         if (isUniqueViolation(err)) throw new HttpError(409, 'This month is already closed.');
+        throw err;
+      }
+    }),
+  );
+
+  router.get(
+    '/period-closes/year/preview',
+    requirePermission('period:closeYear'),
+    ah(async (req, res) => {
+      const parsed = endYear.safeParse(req.query.endYear);
+      if (!parsed.success) return badRequest(res, parsed.error, 'Give the year the fiscal year ends in.');
+      const { journals: _j, ...preview } = await fiscalYearFacts(getDb(), req.authUser!, parsed.data);
+      res.json({ preview });
+    }),
+  );
+
+  /** Carry every branch's income and expenses for the year into Accumulated Surplus. Final. */
+  router.post(
+    '/period-closes/year',
+    requirePermission('period:closeYear'),
+    ah(async (req, res) => {
+      const parsed = closeYearSchema.safeParse(req.body);
+      if (!parsed.success) return badRequest(res, parsed.error, 'Invalid fiscal year close');
+      const user = req.authUser!;
+      try {
+        const row = await getDb().transaction(async (tx) => {
+          await tx.select({ id: branches.id }).from(branches).where(eq(branches.orgId, user.orgId)).orderBy(branches.id).for('update');
+          const facts = await fiscalYearFacts(tx, user, parsed.data.endYear);
+          if (facts.blockers.length) throw new HttpError(409, facts.blockers[0]);
+          const id = makeId('fyc');
+          // The close row first: the database accepts closing entries into a closed month only when it exists.
+          const [inserted] = await tx
+            .insert(fiscalYearCloses)
+            .values({ id, orgId: user.orgId, label: facts.label, startDate: facts.startDate, endDate: facts.endDate, closedById: user.id, closedByName: user.name, snapshot: facts.snapshot })
+            .returning();
+          for (const j of facts.journals) {
+            await postJournal(tx, {
+              orgId: user.orgId, branchId: j.branchId, entryDate: facts.endDate, referenceNo: `FYC-${facts.label}`,
+              description: `Fiscal year ${facts.label} closing entry`, sourceType: YEAR_CLOSE_SOURCE, sourceId: id, createdBy: user.id,
+              lines: j.lines, closingEntry: true,
+            });
+          }
+          await audit(req, 'period.year_close', 'fiscal_year_close', id, { label: facts.label, endDate: facts.endDate, ...facts.snapshot, branches: facts.snapshot.branches.length }, { ex: tx });
+          return inserted;
+        });
+        res.status(201).json({ yearClose: presentYearClose(row) });
+      } catch (err) {
+        if (isUniqueViolation(err)) throw new HttpError(409, 'This fiscal year is already closed.');
         throw err;
       }
     }),

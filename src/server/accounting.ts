@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import type { Executor } from './db/client.ts';
 import { accounts, journalEntries, journalLines, ledgerEntries } from './db/schema.ts';
 import { makeId } from './db/util.ts';
@@ -13,6 +13,7 @@ export const CHART_OF_ACCOUNTS = [
   { code: '1200', name: 'Loans Receivable (Principal)', nameBn: 'ঋণ পাওনা (আসল)', type: 'ASSET' },
   { code: '2100', name: "Members' Savings Deposits", nameBn: 'সদস্য সঞ্চয় আমানত', type: 'LIABILITY' },
   { code: '3100', name: 'Capital Fund', nameBn: 'মূলধন তহবিল', type: 'EQUITY' },
+  { code: '3200', name: 'Accumulated Surplus', nameBn: 'সঞ্চিত উদ্বৃত্ত', type: 'EQUITY' },
   { code: '4100', name: 'Service Charge Income', nameBn: 'সার্ভিস চার্জ আয়', type: 'INCOME' },
   { code: '4900', name: 'Other Income', nameBn: 'অন্যান্য আয়', type: 'INCOME' },
   { code: '5100', name: 'Operating Expenses', nameBn: 'পরিচালন ব্যয়', type: 'EXPENSE' },
@@ -57,7 +58,15 @@ export interface JournalInput {
   sourceId?: string;
   createdBy: string;
   lines: JournalLineInput[];
+  /**
+   * A fiscal-year closing entry: dated the (already closed) year end. Only closeFiscalYear sets this; the
+   * database accepts it only with a matching fiscal_year_closes row.
+   */
+  closingEntry?: boolean;
 }
+
+/** journal_entries.source_type of fiscal-year closing entries. */
+export const YEAR_CLOSE_SOURCE = 'year_close';
 
 /** Post a balanced journal entry. Throws (rolling back the transaction) if it does not balance. */
 export async function postJournal(ex: Executor, input: JournalInput): Promise<string> {
@@ -76,7 +85,8 @@ export async function postJournal(ex: Executor, input: JournalInput): Promise<st
   if (lines.length < 2 || dr !== cr || dr === 0) {
     throw new Error(`Unbalanced journal entry ${input.referenceNo}: debit ${dr} != credit ${cr}`);
   }
-  await assertPeriodOpen(ex, input.orgId, input.branchId, input.entryDate);
+  if (!!input.closingEntry !== (input.sourceType === YEAR_CLOSE_SOURCE)) throw new Error('Closing entries must use the year_close source type');
+  if (!input.closingEntry) await assertPeriodOpen(ex, input.orgId, input.branchId, input.entryDate);
   const id = makeId('jnl');
   await ex.insert(journalEntries).values({
     id,
@@ -178,9 +188,15 @@ export interface AccountBalance {
 }
 
 /** Debit/credit totals per account for the user's scope and date range. */
-export async function accountBalances(ex: Executor, user: AuthUser, range: { from?: string; to: string }): Promise<AccountBalance[]> {
+export async function accountBalances(
+  ex: Executor,
+  user: AuthUser,
+  range: { from?: string; to: string; excludeClosing?: boolean; branchId?: string },
+): Promise<AccountBalance[]> {
   const conds = [eq(journalEntries.orgId, user.orgId), lte(journalEntries.entryDate, range.to)];
   if (range.from) conds.push(gte(journalEntries.entryDate, range.from));
+  if (range.excludeClosing) conds.push(ne(journalEntries.sourceType, YEAR_CLOSE_SOURCE));
+  if (range.branchId) conds.push(eq(journalEntries.branchId, range.branchId));
   if (user.role !== 'ADMIN') conds.push(inArray(journalEntries.branchId, [user.branchId]));
 
   const sums = await ex
@@ -222,7 +238,8 @@ export async function trialBalance(ex: Executor, user: AuthUser, asOf: string) {
 }
 
 export async function incomeStatement(ex: Executor, user: AuthUser, from: string, to: string) {
-  const all = await accountBalances(ex, user, { from, to });
+  // Closing entries are left out: they would zero the very income and expenses this statement reports.
+  const all = await accountBalances(ex, user, { from, to, excludeClosing: true });
   const income = all.filter((a) => a.type === 'INCOME');
   const expenses = all.filter((a) => a.type === 'EXPENSE');
   const totalIncome = income.reduce((s, a) => s + a.balance, 0);
@@ -244,7 +261,7 @@ export async function balanceSheet(ex: Executor, user: AuthUser, asOf: string) {
     asOf,
     assets: of('ASSET').map(pick),
     liabilities: of('LIABILITY').map(pick),
-    equity: [...of('EQUITY').map(pick), { code: 'RS', name: 'Accumulated Surplus', nameBn: 'সঞ্চিত উদ্বৃত্ত', amount: retainedSurplus }],
+    equity: [...of('EQUITY').map(pick), { code: 'RS', name: 'Surplus not yet closed', nameBn: 'চলতি উদ্বৃত্ত (বছর বন্ধ হয়নি)', amount: retainedSurplus }],
     totalAssets,
     totalLiabilities,
     totalEquity,

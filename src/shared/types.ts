@@ -223,6 +223,35 @@ export interface MonthClose {
   snapshot: MonthCloseSnapshot;
 }
 
+export interface FiscalYearSnapshot {
+  branches: Array<{ branchId: string; income: number; expenses: number; surplus: number }>;
+  totalIncome: number;
+  totalExpenses: number;
+  /** Carried to Accumulated Surplus (negative = deficit). */
+  surplus: number;
+}
+
+/** Fiscal-year close of an organization (final). */
+export interface FiscalYearClose {
+  id: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  closedByName: string;
+  closedAt: string;
+  snapshot: FiscalYearSnapshot;
+}
+
+export interface FiscalYearPreview {
+  /** Calendar year the fiscal year ends in. */
+  endYear: number;
+  label: string;
+  startDate: string;
+  endDate: string;
+  blockers: string[];
+  snapshot: FiscalYearSnapshot;
+}
+
 export interface BranchCloseStatus {
   branchId: string;
   branchName: string;
