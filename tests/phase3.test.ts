@@ -1,6 +1,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestServer, type TestApi } from './helpers.ts';
+import { disburseLoan, startTestServer, type TestApi } from './helpers.ts';
 import { buildDecliningSchedule, buildSchedule, effectiveAnnualRate } from '../src/server/loans/schedule.ts';
 import { normalizeBdMobile } from '../src/server/sms/index.ts';
 
@@ -69,9 +69,10 @@ describe('loan products', () => {
   test('disbursing a declining product creates a declining schedule and enforces limits', async () => {
     const products = (await api.call('/api/loan-products', { token: manager })).data.products;
     const p = products.find((x: any) => x.name === 'Agrosor Agriculture');
-    const tooBig = await post('/api/loans', { memberId: 'mem-5', productId: p.id, purpose: 'cattle', principalAmount: p.maxAmount + 1, installmentCount: 12 });
+    const lend = (body: Record<string, unknown>) => disburseLoan(api, body, { applicant: manager, approver: admin });
+    const tooBig = await lend({ memberId: 'mem-5', productId: p.id, purpose: 'cattle', principalAmount: p.maxAmount + 1, installmentCount: 12 });
     assert.equal(tooBig.status, 400);
-    const r = await post('/api/loans', { memberId: 'mem-5', productId: p.id, purpose: 'cattle', principalAmount: 60000, installmentCount: 12 });
+    const r = await lend({ memberId: 'mem-5', productId: p.id, purpose: 'cattle', principalAmount: 60000, installmentCount: 12 });
     assert.equal(r.status, 201, JSON.stringify(r.data));
     assert.equal(r.data.loan.effectiveRate, 24);
     const sched = (await api.call(`/api/loans/${r.data.loan.id}/schedule`, { token: manager })).data;

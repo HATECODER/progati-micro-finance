@@ -1,6 +1,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestServer, type TestApi } from './helpers.ts';
+import { disburseLoan, startTestServer, type TestApi } from './helpers.ts';
 
 let api: TestApi;
 let admin: string; // ADMIN org-progoti (sees both branches)
@@ -49,7 +49,7 @@ describe('double-entry accounting', () => {
       body: { samityId: 'sam-1', fullName: 'Ledger Test', fullNameBn: 'লেজার টেস্ট', guardianName: 'Guardian', phone: '01700-111111', nid: '9999999999001', address: 'Dhaka', occupation: 'Trader', initialSavings: 2000 },
     });
     assert.equal(m.status, 201);
-    const loan = (await post('/api/loans', { memberId: m.data.member.id, productName: 'Product', purpose: 'purpose', principalAmount: 12345, interestRate: 12.5, installmentCount: 7, frequency: 'WEEKLY' })).data.loan;
+    const loan = (await disburseLoan(api, { memberId: m.data.member.id, productName: 'Product', purpose: 'purpose', principalAmount: 12345, interestRate: 12.5, installmentCount: 7, frequency: 'WEEKLY' }, { applicant: manager, approver: admin })).data.loan;
     assert.equal((await post(`/api/loans/${loan.id}/collect`, { amount: 777 })).status, 201);
     assert.equal((await post(`/api/loans/${loan.id}/collect`, { amount: 5000 })).status, 201);
     assert.equal((await post('/api/savings/transaction', { memberId: m.data.member.id, type: 'DEPOSIT', amount: 300 })).status, 201);

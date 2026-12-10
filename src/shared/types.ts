@@ -115,6 +115,43 @@ export interface Loan {
   status: LoanStatus;
 }
 
+export type LoanApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'DISBURSED';
+
+/** A loan application: apply → approve (by a different person) → disburse. */
+export interface LoanApplication {
+  id: string;
+  branchId: string;
+  samityId: string;
+  memberId: string;
+  memberCode: string;
+  memberName: string;
+  memberNameBn: string;
+  applicationNo: string;
+  status: LoanApplicationStatus;
+  productId: string | null;
+  productName: string;
+  interestMethod: 'FLAT' | 'DECLINING';
+  interestRate: number;
+  frequency: InstallmentFrequency;
+  principalAmount: number;
+  installmentCount: number;
+  purpose: string;
+  serviceCharge: number;
+  totalPayable: number;
+  installmentAmount: number;
+  effectiveRate: number;
+  appliedById: string;
+  appliedByName: string;
+  appliedAt: string;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  disbursedAt: string | null;
+  loanId: string | null;
+  /** Date after which an approval lapses and must be given again (APPROVED only). */
+  approvalExpiresAt: string | null;
+}
+
 export interface InstallmentCollection {
   id: string;
   orgId: string;

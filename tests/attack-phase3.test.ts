@@ -211,7 +211,7 @@ describe('loan products and preview', () => {
     assert.ok(theirs, 'Digonto has products');
     const p = await api.call('/api/loans/preview', { method: 'POST', token: manager, body: { productId: theirs.id, principalAmount: 10000, installmentCount: 10 } });
     assert.equal(p.status, 400);
-    const d = await api.call('/api/loans', { method: 'POST', token: manager, headers: { 'Idempotency-Key': api.key() }, body: { memberId: 'mem-5', purpose: 'test', productId: theirs.id, principalAmount: 10000, installmentCount: 10 } });
+    const d = await api.call('/api/loan-applications', { method: 'POST', token: manager, body: { memberId: 'mem-5', purpose: 'test', productId: theirs.id, principalAmount: 10000, installmentCount: 10 } });
     assert.equal(d.status, 400);
   });
 
@@ -226,8 +226,10 @@ describe('loan products and preview', () => {
     assert.equal(r.data.method, mine.interestMethod);
   });
 
-  test('field officers cannot preview or create products', async () => {
-    assert.equal((await api.call('/api/loans/preview', { method: 'POST', token: field, body: { productName: 'x y', interestRate: 10, frequency: 'WEEKLY', principalAmount: 10000, installmentCount: 10 } })).status, 403);
+  test('field officers can preview terms (they apply for loans) but cannot create products', async () => {
+    assert.equal((await api.call('/api/loans/preview', { method: 'POST', token: field, body: { productName: 'x y', interestRate: 10, frequency: 'WEEKLY', principalAmount: 10000, installmentCount: 10 } })).status, 200);
+    const product = { name: 'FO Product', nameBn: 'মাঠ পণ্য', interestMethod: 'FLAT', interestRate: 0, frequency: 'WEEKLY', defaultInstallments: 10, minAmount: 1000, maxAmount: 50000, maxInstallments: 20 };
+    assert.equal((await api.call('/api/loan-products', { method: 'POST', token: field, body: product })).status, 403);
   });
 
   test('invalid product definitions are rejected', async () => {

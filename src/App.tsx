@@ -415,8 +415,9 @@ export function App() {
             />
           )}
 
-          {activeTab === 'loans' && (
+          {activeTab === 'loans' && user && (
             <LoansView
+              user={user}
               loans={loans}
               members={members}
               samities={samities}

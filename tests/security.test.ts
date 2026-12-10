@@ -90,7 +90,18 @@ describe('login brute-force protection', () => {
 });
 
 describe('authorization (RBAC) (#4)', () => {
-  test('field officer cannot disburse, post ledger entries, withdraw, or suspend', async () => {
+  test('field officer cannot approve or disburse loans, post ledger entries, withdraw, or suspend', async () => {
+    // A field officer may apply, but the application then needs someone else to approve and disburse it.
+    const app = await api.call('/api/loan-applications', {
+      method: 'POST', token: field,
+      body: { memberId: 'mem-5', productName: 'Test product', purpose: 'test', principalAmount: 500000, interestRate: 0, installmentCount: 12, frequency: 'MONTHLY' },
+    });
+    assert.equal(app.status, 201);
+    const id = app.data.application.id;
+    const approve = await api.call(`/api/loan-applications/${id}/approve`, { method: 'POST', token: field, body: {} });
+    const disburse = await api.call(`/api/loan-applications/${id}/disburse`, { method: 'POST', token: field, headers: { 'Idempotency-Key': api.key() } });
+    assert.deepEqual([approve.status, disburse.status], [403, 403]);
+    await api.call(`/api/loan-applications/${id}/cancel`, { method: 'POST', token: field, body: {} });
     const loan = await api.call('/api/loans', {
       method: 'POST', token: field, headers: { 'Idempotency-Key': api.key() },
       body: { memberId: 'mem-5', productName: 'X', purpose: 'test', principalAmount: 500000, interestRate: 0, installmentCount: 12, frequency: 'MONTHLY' },
@@ -104,7 +115,7 @@ describe('authorization (RBAC) (#4)', () => {
       body: { memberId: 'mem-5', type: 'WITHDRAWAL', amount: 10 },
     });
     const sus = await api.call('/api/members/mem-1', { method: 'PATCH', token: field, body: { status: 'SUSPENDED' } });
-    assert.deepEqual([loan.status, ledger.status, wd.status, sus.status], [403, 403, 403, 403]);
+    assert.deepEqual([loan.status, ledger.status, wd.status, sus.status], [410, 403, 403, 403]);
   });
 
   test('field officer can still deposit savings', async () => {
@@ -115,12 +126,14 @@ describe('authorization (RBAC) (#4)', () => {
     assert.equal(r.status, 201);
   });
 
-  test('accountant cannot disburse loans', async () => {
-    const r = await api.call('/api/loans', {
-      method: 'POST', token: accountant, headers: { 'Idempotency-Key': api.key() },
+  test('accountant cannot apply for, approve or disburse loans', async () => {
+    const r = await api.call('/api/loan-applications', {
+      method: 'POST', token: accountant,
       body: { memberId: 'mem-5', productName: 'X', purpose: 'test', principalAmount: 5000, interestRate: 10, installmentCount: 5, frequency: 'WEEKLY' },
     });
     assert.equal(r.status, 403);
+    assert.equal((await api.call('/api/loan-applications/any/approve', { method: 'POST', token: accountant, body: {} })).status, 403);
+    assert.equal((await api.call('/api/loan-applications/any/disburse', { method: 'POST', token: accountant, headers: { 'Idempotency-Key': api.key() } })).status, 403);
   });
 
   test('branch staff only see their own branch; org admin sees all', async () => {

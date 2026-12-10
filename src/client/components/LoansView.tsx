@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Banknote, CalendarDays, CheckCircle2, Plus, Search, X } from 'lucide-react';
-import type { Loan, Member, Samity } from '../../shared/types.ts';
+import type { AuthUser, Loan, Member, Samity } from '../../shared/types.ts';
 import { api, useIdempotencyKey, type LoanPreview, type LoanProduct, type LoanTerms } from '../api.ts';
+import { LoanApplicationsPanel } from './LoanApplicationsPanel.tsx';
 import { COPY, formatBDT, formatDate, type Lang } from '../i18n.ts';
 import { LoanScheduleModal } from './LoanScheduleModal.tsx';
 import { ReceiptModal } from './ReceiptModal.tsx';
 
 interface LoansViewProps {
+  user: AuthUser;
   loans: Loan[];
   members: Member[];
   samities: Samity[];
@@ -17,6 +19,7 @@ interface LoansViewProps {
 }
 
 export function LoansView({
+  user,
   loans,
   members,
   samities,
@@ -34,7 +37,8 @@ export function LoansView({
   const [collectAmount, setCollectAmount] = useState('');
   const [collectNote, setCollectNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [disburseKey, rotateDisburseKey] = useIdempotencyKey();
+  const [applicationsReload, setApplicationsReload] = useState(0);
+  const canApply = user.role !== 'ACCOUNTANT';
   const [collectKey, rotateCollectKey] = useIdempotencyKey();
 
   const [receiptNo, setReceiptNo] = useState<string | null>(null);
@@ -153,17 +157,19 @@ export function LoansView({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await api.createLoan(
-        { ...currentTerms(), memberId: loanForm.memberId || members[0]?.id || '', purpose: loanForm.purpose },
-        disburseKey,
-      );
-      rotateDisburseKey();
+      // Applying moves no money: a different manager or admin must approve before anyone can disburse.
+      const res = await api.applyForLoan({ ...currentTerms(), memberId: loanForm.memberId || members[0]?.id || '', purpose: loanForm.purpose });
       setShowDisburseModal(false);
       setLoanForm((prev) => ({ ...prev, purpose: '' }));
-      await onRefresh();
-      onNotify((lang === 'bn' ? 'ঋণ বিতরণ সম্পন্ন ও লেজারে যুক্ত হয়েছে।' : 'Loan disbursed and posted to ledger.') + (res.warnings?.length ? ` ⚠ ${res.warnings.join(' ')}` : ''));
+      setApplicationsReload((n) => n + 1);
+      onNotify(
+        (lang === 'bn'
+          ? `আবেদন ${res.application.applicationNo} জমা হয়েছে। অনুমোদনের পর বিতরণ করা যাবে।`
+          : `Application ${res.application.applicationNo} submitted. It can be disbursed once approved.`) +
+          (res.warnings?.length ? ` ⚠ ${res.warnings.join(' ')}` : ''),
+      );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Loan disbursement failed', true);
+      onNotify(err instanceof Error ? err.message : 'Loan application failed', true);
     } finally {
       setSubmitting(false);
     }
@@ -237,15 +243,19 @@ export function LoansView({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowDisburseModal(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F5E48] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#0B4A38]"
-        >
-          <Plus className="h-4 w-4" />
-          {t.disburseLoan}
-        </button>
+        {canApply && (
+          <button
+            type="button"
+            onClick={() => setShowDisburseModal(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F5E48] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#0B4A38]"
+          >
+            <Plus className="h-4 w-4" />
+            {t.applyLoan}
+          </button>
+        )}
       </div>
+
+      <LoanApplicationsPanel lang={lang} user={user} reloadSignal={applicationsReload} onDisbursed={onRefresh} onNotify={onNotify} />
 
       {/* Loans Table */}
       <div className="overflow-hidden rounded-xl border border-[#DCE2DA] bg-white">
@@ -368,7 +378,7 @@ export function LoansView({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
           <div className="w-full max-w-lg rounded-xl border border-[#DCE2DA] bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-[#18221E]">{t.disburseLoan}</h3>
+              <h3 className="text-lg font-semibold text-[#18221E]">{t.applyLoan}</h3>
               <button
                 type="button"
                 onClick={() => setShowDisburseModal(false)}
@@ -576,8 +586,8 @@ export function LoansView({
                       ? 'প্রক্রিয়াধীন...'
                       : 'Processing...'
                     : lang === 'bn'
-                      ? 'ঋণ বিতরণ নিশ্চিত করুন'
-                      : 'Confirm Disbursement'}
+                      ? 'আবেদন জমা দিন'
+                      : 'Submit application'}
                 </button>
               </div>
             </form>

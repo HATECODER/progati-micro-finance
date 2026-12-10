@@ -4,6 +4,8 @@ import type {
   DashboardSummary,
   LedgerEntry,
   Loan,
+  LoanApplication,
+  LoanApplicationStatus,
   Member,
   BalanceSheetReport,
   IncomeStatementReport,
@@ -285,11 +287,33 @@ export const api = {
     const qs = q.toString();
     return request<{ loans: Loan[] }>(`/api/loans${qs ? `?${qs}` : ''}`);
   },
-  createLoan: (payload: LoanTerms & { memberId: string; purpose: string }, idempotencyKey: string) =>
-    request<{ loan: Loan; warnings: string[] }>('/api/loans', {
+  // ---------- Loan applications: apply → approve (someone else) → disburse ----------
+  listLoanApplications: (status?: LoanApplicationStatus) =>
+    request<{ applications: LoanApplication[] }>(`/api/loan-applications${status ? `?status=${status}` : ''}`),
+  applyForLoan: (payload: LoanTerms & { memberId: string; purpose: string }) =>
+    request<{ application: LoanApplication; warnings: string[] }>('/api/loan-applications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  approveLoanApplication: (id: string, note?: string) =>
+    request<{ application: LoanApplication; warnings: string[] }>(`/api/loan-applications/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(note ? { note } : {}),
+    }),
+  rejectLoanApplication: (id: string, note: string) =>
+    request<{ application: LoanApplication }>(`/api/loan-applications/${encodeURIComponent(id)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  cancelLoanApplication: (id: string, note?: string) =>
+    request<{ application: LoanApplication }>(`/api/loan-applications/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(note ? { note } : {}),
+    }),
+  disburseLoanApplication: (id: string, idempotencyKey: string) =>
+    request<{ loan: Loan; application: LoanApplication; warnings: string[] }>(`/api/loan-applications/${encodeURIComponent(id)}/disburse`, {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify(payload),
     }),
   collectInstallment: (loanId: string, payload: { amount: number; note?: string }, idempotencyKey: string) =>
     request<{ loan: Loan; member?: Member; collection: { receiptNo: string; installmentNo: number } }>(

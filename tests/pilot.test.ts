@@ -9,7 +9,7 @@
  */
 import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestServer, type TestApi } from './helpers.ts';
+import { disburseLoan, startTestServer, type TestApi } from './helpers.ts';
 
 const DAY = 86_400_000;
 const START = Date.parse('2027-01-03T06:00:00Z'); // a Sunday: Shapla samity meets on Sundays
@@ -132,7 +132,8 @@ test(`pilot: ${WEEKS} weeks of operations keep the books, balances and reports c
         ? { productName: 'Pilot Flat Weekly', interestMethod: 'FLAT', interestRate: 12, frequency: 'WEEKLY', principalAmount: 20000, installmentCount: 20 }
         : { productName: 'Pilot Declining Weekly', interestMethod: 'DECLINING', interestRate: 24, frequency: 'WEEKLY', principalAmount: 15000, installmentCount: 16 };
       const preview = await api.call('/api/loans/preview', { method: 'POST', token: tokens.manager, body: terms });
-      const l = await post('/api/loans', { ...terms, memberId: id, purpose: 'Pilot working capital' }, tokens.manager);
+      // The field officer applies; the branch manager approves and disburses.
+      const l = await disburseLoan(api, { ...terms, memberId: id, purpose: 'Pilot working capital' }, { applicant: tokens.field, approver: tokens.manager });
       assert.equal(l.status, 201, JSON.stringify(l.data));
       assert.equal(l.data.loan.totalPayable, preview.data.totalPayable, 'preview matches disbursement');
       paid.set(l.data.loan.id, 0);

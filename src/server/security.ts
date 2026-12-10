@@ -104,6 +104,8 @@ export const ROLE_PERMISSIONS = {
   'member:create': ['ADMIN', 'BRANCH_MANAGER', 'FIELD_OFFICER'],
   'member:update': ['ADMIN', 'BRANCH_MANAGER'],
   'member:viewPii': ['ADMIN', 'BRANCH_MANAGER'],
+  'loan:apply': ['ADMIN', 'BRANCH_MANAGER', 'FIELD_OFFICER'],
+  'loan:approve': ['ADMIN', 'BRANCH_MANAGER'],
   'loan:disburse': ['ADMIN', 'BRANCH_MANAGER'],
   'loan:collect': ['ADMIN', 'BRANCH_MANAGER', 'FIELD_OFFICER'],
   'savings:deposit': ['ADMIN', 'BRANCH_MANAGER', 'FIELD_OFFICER', 'ACCOUNTANT'],

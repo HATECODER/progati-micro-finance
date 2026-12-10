@@ -52,3 +52,25 @@ export async function startTestServer(options: { rateLimits?: boolean } = {}): P
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }
+
+/**
+ * Disburse a loan through the full workflow: `applicant` applies, `approver` (a different person)
+ * approves, `disburser` (default: the approver) disburses. Returns the first response that fails, or
+ * the disbursement response: `{ status: 201, data: { loan, application, warnings } }`.
+ */
+export async function disburseLoan(
+  api: TestApi,
+  body: Record<string, unknown>,
+  tokens: { applicant: string; approver: string; disburser?: string },
+) {
+  const applied = await api.call('/api/loan-applications', { method: 'POST', token: tokens.applicant, body });
+  if (applied.status !== 201) return applied;
+  const id = applied.data.application.id as string;
+  const approved = await api.call(`/api/loan-applications/${id}/approve`, { method: 'POST', token: tokens.approver, body: {} });
+  if (approved.status !== 200) return approved;
+  return api.call(`/api/loan-applications/${id}/disburse`, {
+    method: 'POST',
+    token: tokens.disburser ?? tokens.approver,
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+  });
+}

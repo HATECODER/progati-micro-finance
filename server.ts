@@ -11,6 +11,7 @@ import { createFinanceAndPlatformRouter } from './src/server/routes/financeAndPl
 import { createReportsRouter } from './src/server/routes/reportsRoutes.ts';
 import { createFieldRouter } from './src/server/routes/fieldRoutes.ts';
 import { createUserRouter } from './src/server/routes/userRoutes.ts';
+import { createLoanApplicationRouter } from './src/server/routes/loanApplicationRoutes.ts';
 import { closeDb, dbDriver, initDb, pingDb } from './src/server/db/client.ts';
 import { HttpError } from './src/server/db/util.ts';
 import { startJobs } from './src/server/jobs.ts';
@@ -82,6 +83,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api', createAuthAndOrgRouter());
   app.use('/api', createUserRouter({ rateLimits: limits }));
   app.use('/api', createOperationsRouter());
+  app.use('/api', createLoanApplicationRouter());
   app.use('/api', createFinanceAndPlatformRouter());
   app.use('/api', createReportsRouter());
   app.use('/api', createFieldRouter());

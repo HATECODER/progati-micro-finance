@@ -42,7 +42,9 @@ Also added:
 | View data | whole org | own branch | own branch | own branch |
 | Register member | ✓ | ✓ | ✓ | |
 | Edit / suspend member, view full NID | ✓ | ✓ | | |
-| Disburse loan | ✓ | ✓ | | |
+| Apply for a loan | ✓ | ✓ | ✓ | |
+| Approve / reject a loan application (not one's own) | ✓ | ✓ | | |
+| Disburse an approved loan | ✓ | ✓ | | |
 | Collect installment | ✓ | ✓ | ✓ | |
 | Savings deposit | ✓ | ✓ | ✓ | ✓ |
 | Savings withdrawal | ✓ | ✓ | | ✓ |
@@ -76,6 +78,16 @@ Also added:
 - **SMS:** phone numbers are masked in the log for users without `member:viewPii`, and the log is branch-scoped for managers. Gateway credentials live only in environment variables. Message bodies contain the amount, receipt number and outstanding balance, but no NID. Members can opt out.
 - **Receipts** are looked up within the user's org and branch scope; other receipt numbers return 404.
 - **APR disclosure:** flat-rate products are converted to an effective annual rate (IRR). Disbursement above 24% is **warned but not blocked**. Decide whether to enforce this once the applicable MRA ceiling is confirmed.
+
+**Loan approval workflow** (`src/server/routes/loanApplicationRoutes.ts`, `tests/loan-applications.test.ts`, 23 tests):
+- **No single-step disbursement.** `POST /api/loans` returns 410. A loan exists only after three steps: an application, an approval by a different person, and a disbursement. Only the last step moves money.
+- **Maker–checker.** Nobody can approve or reject their own application. A database check constraint enforces this too, so a bug in the API can't bypass it.
+- **The approver signs off on exact terms.** Terms are fixed when the application is made. Disbursement takes no parameters, and any body is rejected. If the product's rate, method or frequency changes, or the product is deactivated, approval and disbursement are refused until someone applies again.
+- **Approvals lapse** after 30 days. A member suspended after approval can't be disbursed to.
+- **Races.** A member can have one open application at a time, enforced by a unique partial index. Two simultaneous applications, or two simultaneous disbursements of one approval, produce exactly one success. Disbursement requires an `Idempotency-Key`, so a retry replays the first result.
+- **Scope.** Other organizations get 404. Branch managers see and act only within their branch. Strict schemas reject `status`, `appliedById`, `orgId` and the like.
+- **Audit.** Every step is logged. The disbursement entry names both the applicant and the approver.
+- **Residual risk.** Any branch manager can approve any amount within product limits. Per-organization approval limits are on the roadmap.
 
 **User management** (`src/server/routes/userRoutes.ts`, `tests/users.test.ts`, 19 tests):
 - **Temporary passwords.** The server generates a 16-character random temporary password (about 80 bits) and shows it once, to the person who created the account or reset the password. It is never stored in plain text or logged.
@@ -118,6 +130,6 @@ At the end it also checks every receipt, SMS receipt and skip counts, reminder d
 ```bash
 npm install
 npm run lint        # tsc --noEmit
-npm test            # 122 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, 8-week pilot
+npm test            # 145 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, 8-week pilot
 npm audit --omit=dev
 ```

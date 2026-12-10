@@ -1,18 +1,22 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestServer, type TestApi } from './helpers.ts';
+import { disburseLoan, startTestServer, type TestApi } from './helpers.ts';
 
 let api: TestApi;
 let manager: string;
+let admin: string;
 
 before(async () => {
   api = await startTestServer();
   manager = await api.login('manager@progoti.org');
+  admin = await api.login('admin@progoti.org');
 });
 after(() => api.close());
 
 const post = (path: string, body: object) =>
   api.call(path, { method: 'POST', token: manager, body, headers: { 'Idempotency-Key': api.key() } });
+/** Manager applies, admin approves and disburses. */
+const lend = (body: object) => disburseLoan(api, body as Record<string, unknown>, { applicant: manager, approver: admin });
 
 async function newMember(nid: string) {
   const r = await api.call('/api/members', {
@@ -26,7 +30,7 @@ async function newMember(nid: string) {
 describe('loans', () => {
   test('disbursement computes flat service charge and installments', async () => {
     const m = await newMember('1111111111111');
-    const r = await post('/api/loans', { memberId: m.id, productName: 'Jagoron', purpose: 'stock', principalAmount: 10000, interestRate: 12, installmentCount: 10, frequency: 'WEEKLY' });
+    const r = await lend({ memberId: m.id, productName: 'Jagoron', purpose: 'stock', principalAmount: 10000, interestRate: 12, installmentCount: 10, frequency: 'WEEKLY' });
     assert.equal(r.status, 201);
     const l = r.data.loan;
     assert.equal(l.serviceCharge, 1200);
@@ -37,7 +41,7 @@ describe('loans', () => {
 
   test('partial payment does not count as a full installment; advance covers several (#14)', async () => {
     const m = await newMember('2222222222222');
-    const l = (await post('/api/loans', { memberId: m.id, productName: 'Product', purpose: 'purpose', principalAmount: 10000, interestRate: 12, installmentCount: 10, frequency: 'WEEKLY' })).data.loan;
+    const l = (await lend({ memberId: m.id, productName: 'Product', purpose: 'purpose', principalAmount: 10000, interestRate: 12, installmentCount: 10, frequency: 'WEEKLY' })).data.loan;
 
     const p1 = await post(`/api/loans/${l.id}/collect`, { amount: 1 });
     assert.equal(p1.status, 201);
@@ -52,7 +56,7 @@ describe('loans', () => {
 
   test('overpayment is rejected; full repayment completes the loan', async () => {
     const m = await newMember('3333333333333');
-    const l = (await post('/api/loans', { memberId: m.id, productName: 'Product', purpose: 'purpose', principalAmount: 5000, interestRate: 10, installmentCount: 5, frequency: 'MONTHLY' })).data.loan;
+    const l = (await lend({ memberId: m.id, productName: 'Product', purpose: 'purpose', principalAmount: 5000, interestRate: 10, installmentCount: 5, frequency: 'MONTHLY' })).data.loan;
     assert.equal((await post(`/api/loans/${l.id}/collect`, { amount: l.totalPayable + 1 })).status, 400);
     const done = await post(`/api/loans/${l.id}/collect`, { amount: l.totalPayable });
     assert.equal(done.data.loan.status, 'COMPLETED');
@@ -61,10 +65,10 @@ describe('loans', () => {
     assert.equal((await post(`/api/loans/${l.id}/collect`, { amount: 1 })).status, 400);
   });
 
-  test('loans cannot be disbursed to suspended members', async () => {
+  test('suspended members cannot apply for a loan', async () => {
     const m = await newMember('4444444444444');
     await api.call(`/api/members/${m.id}`, { method: 'PATCH', token: manager, body: { status: 'SUSPENDED' } });
-    const r = await post('/api/loans', { memberId: m.id, productName: 'Product', purpose: 'purpose', principalAmount: 5000, interestRate: 10, installmentCount: 5, frequency: 'WEEKLY' });
+    const r = await lend({ memberId: m.id, productName: 'Product', purpose: 'purpose', principalAmount: 5000, interestRate: 10, installmentCount: 5, frequency: 'WEEKLY' });
     assert.equal(r.status, 400);
   });
 
@@ -82,7 +86,7 @@ describe('loans', () => {
 describe('savings', () => {
   test('withdrawal respects balance and loan lien', async () => {
     const m = await newMember('5555555555555'); // savings 1000
-    await post('/api/loans', { memberId: m.id, productName: 'Product', purpose: 'purpose', principalAmount: 5000, interestRate: 0, installmentCount: 5, frequency: 'WEEKLY' });
+    await lend({ memberId: m.id, productName: 'Product', purpose: 'purpose', principalAmount: 5000, interestRate: 0, installmentCount: 5, frequency: 'WEEKLY' });
     // lien = 10% of 5000 = 500 -> only 500 withdrawable
     assert.equal((await post('/api/savings/transaction', { memberId: m.id, type: 'WITHDRAWAL', amount: 501 })).status, 400);
     const ok = await post('/api/savings/transaction', { memberId: m.id, type: 'WITHDRAWAL', amount: 500 });

@@ -194,6 +194,62 @@ export const loanInstallments = pgTable(
   ],
 );
 
+/**
+ * Loan applications: apply → approve (a different person) → disburse. Disbursement is the only step
+ * that creates a loan and moves money. The terms are a snapshot taken when the application is made,
+ * so the approver signs off on exactly what will be disbursed.
+ */
+export const loanApplications = pgTable(
+  'loan_applications',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    samityId: text('samity_id').notNull().references(() => samities.id),
+    memberId: text('member_id').notNull().references(() => members.id),
+    applicationNo: text('application_no').notNull(),
+    status: text('status').$type<'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'DISBURSED'>().notNull(),
+    // Requested terms (snapshot)
+    productId: text('product_id').references(() => loanProducts.id),
+    productName: text('product_name').notNull(),
+    interestMethod: text('interest_method').$type<'FLAT' | 'DECLINING'>().notNull(),
+    interestRate: doublePrecision('interest_rate').notNull(),
+    frequency: text('frequency').$type<'WEEKLY' | 'MONTHLY'>().notNull(),
+    principalAmount: integer('principal_amount').notNull(),
+    installmentCount: integer('installment_count').notNull(),
+    purpose: text('purpose').notNull(),
+    serviceCharge: integer('service_charge').notNull(),
+    totalPayable: integer('total_payable').notNull(),
+    installmentAmount: integer('installment_amount').notNull(),
+    effectiveRate: doublePrecision('effective_rate').notNull(),
+    // Who did what, and when
+    appliedById: text('applied_by_id').notNull().references(() => users.id),
+    appliedByName: text('applied_by_name').notNull(),
+    appliedAt: timestamp('applied_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    decidedById: text('decided_by_id').references(() => users.id),
+    decidedByName: text('decided_by_name'),
+    decidedAt: timestamp('decided_at', { withTimezone: true, mode: 'date' }),
+    decisionNote: text('decision_note'),
+    cancelledById: text('cancelled_by_id').references(() => users.id),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true, mode: 'date' }),
+    disbursedById: text('disbursed_by_id').references(() => users.id),
+    disbursedAt: timestamp('disbursed_at', { withTimezone: true, mode: 'date' }),
+    loanId: text('loan_id').references(() => loans.id),
+    createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    uniqueIndex('loan_apps_org_no_uq').on(t.orgId, t.applicationNo),
+    // At most one open application per member; concurrent duplicates fail on this index.
+    uniqueIndex('loan_apps_one_open_per_member_uq')
+      .on(t.memberId)
+      .where(sql`${t.status} in ('PENDING', 'APPROVED')`),
+    index('loan_apps_scope_idx').on(t.orgId, t.branchId, t.status),
+    // Maker–checker, enforced by the database as well as the API.
+    check('loan_apps_checker_differs', sql`${t.decidedById} is null or ${t.decidedById} <> ${t.appliedById}`),
+    check('loan_apps_disbursed_has_loan', sql`${t.status} <> 'DISBURSED' or ${t.loanId} is not null`),
+  ],
+);
+
 export const installmentCollections = pgTable('installment_collections', {
   id: text('id').primaryKey(),
   orgId: text('org_id').notNull().references(() => organizations.id),

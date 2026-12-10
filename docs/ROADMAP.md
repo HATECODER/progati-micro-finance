@@ -35,12 +35,11 @@ The core ledger and the collection flow match Fineract's level. The gaps are in 
 ### P0: needed before a real pilot
 
 - [x] **User management.** Create, deactivate and transfer staff between branches. Admins can reset passwords, and users must change their password on first login. *(Was residual risk #1 in SECURITY_AUDIT.md.)*
-- [ ] **Loan approval workflow (maker–checker).** Change the flow to application → approval → disbursement:
-  - a field officer applies;
-  - a branch manager approves or rejects;
-  - disbursement happens as a separate step.
-
-  This is standard in Fineract; today a loan is disbursed in a single step.
+- [x] **Loan approval workflow (maker–checker).** The flow is now application → approval → disbursement:
+  - a field officer (or manager) applies;
+  - a *different* branch manager or admin approves or rejects;
+  - disbursement happens as a separate step, and is the only one that moves money.
+- [ ] **Approval limits.** Loans above an amount set by the organization need an admin's approval, not a branch manager's.
 - [ ] **Reversals.** Reverse a mistaken collection, deposit or ledger entry. The reversal posts a contra journal entry, requires a stated reason and is written to the audit log. Never delete or edit a posted entry. *(No reversal path exists today.)*
 - [ ] **Day-end / month-end close.**
   - Lock posted periods, so nothing can be back-dated into a closed day.
@@ -138,7 +137,8 @@ See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for what was already tested (18 findi
 
 ### Fraud and operations controls (microfinance-specific)
 
-- [ ] Maker–checker on disbursement, write-off, waiver, reversal and large withdrawals.
+- [x] Maker–checker on loan disbursement.
+- [ ] Maker–checker on write-off, waiver, reversal and large withdrawals.
 - [ ] Alerts for:
   - collections posted outside meeting days;
   - the same officer repeatedly reversing entries;

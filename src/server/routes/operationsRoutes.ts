@@ -7,16 +7,13 @@ import { findMember, findMembers, toLoan } from '../db/repo.ts';
 import { ah, HttpError, isUniqueViolation, makeId, nextCode, nextSeq, scopeWhere } from '../db/util.ts';
 import { recordCashMovements } from '../accounting.ts';
 import { audit } from '../audit.ts';
-import { addIntervals } from '../finance.ts';
 import { buildSchedule, deriveLoanState } from '../loans/schedule.ts';
+import { loanTermsSchema, resolveTerms } from '../loans/terms.ts';
 import { collectPayment } from '../services/payments.ts';
-import type { Tx } from '../db/client.ts';
 import { requireIdempotency } from '../middleware/idempotency.ts';
 import { can, inScope, presentMember, requirePermission, todayIso } from '../security.ts';
 import type { AuthUser } from '../../shared/types.ts';
 
-/** Commonly cited MRA ceiling on the effective (declining-balance) annual rate. Verify against the current circular. */
-export const EFFECTIVE_RATE_WARNING = 24;
 
 const phone = z.string().trim().regex(/^[+0-9][0-9 -]{5,23}$/, 'Invalid phone number');
 
@@ -47,21 +44,7 @@ const updateMemberSchema = z
   })
   .strict();
 
-const loanTermsSchema = z.object({
-  /** Use a configured product, or give the terms explicitly. */
-  productId: z.string().min(1).max(64).optional(),
-  productName: z.string().trim().min(2).max(120).optional(),
-  interestMethod: z.enum(['FLAT', 'DECLINING']).optional(),
-  interestRate: z.number().min(0).max(60).optional(),
-  frequency: z.enum(['WEEKLY', 'MONTHLY']).optional(),
-  principalAmount: z.number().int().min(1000).max(5000000),
-  installmentCount: z.number().int().min(1).max(120),
-});
 
-const createLoanSchema = loanTermsSchema.extend({
-  memberId: z.string().min(1).max(64),
-  purpose: z.string().trim().min(2).max(200),
-});
 
 const productSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -75,42 +58,6 @@ const productSchema = z.object({
   maxInstallments: z.number().int().min(1).max(120),
 });
 
-type LoanTermsInput = z.infer<typeof loanTermsSchema>;
-
-/** Resolve product or explicit terms into a concrete schedule (throws HttpError on invalid terms). */
-async function resolveTerms(ex: Tx | ReturnType<typeof getDb>, user: AuthUser, t: LoanTermsInput) {
-  let method: 'FLAT' | 'DECLINING';
-  let rate: number;
-  let frequency: 'WEEKLY' | 'MONTHLY';
-  let productName: string;
-  let productId: string | undefined;
-  if (t.productId) {
-    const [p] = await ex.select().from(loanProducts).where(and(eq(loanProducts.id, t.productId), eq(loanProducts.orgId, user.orgId), eq(loanProducts.active, 1)));
-    if (!p) throw new HttpError(400, 'Loan product not found');
-    if (t.principalAmount < p.minAmount || t.principalAmount > p.maxAmount) {
-      throw new HttpError(400, `Amount must be between ${p.minAmount} and ${p.maxAmount} for ${p.name}.`);
-    }
-    if (t.installmentCount > p.maxInstallments) throw new HttpError(400, `${p.name} allows at most ${p.maxInstallments} installments.`);
-    ({ interestMethod: method, interestRate: rate, frequency } = p);
-    productName = p.nameBn;
-    productId = p.id;
-  } else {
-    if (t.interestRate === undefined || !t.frequency || !t.productName) {
-      throw new HttpError(400, 'Choose a loan product, or give productName, interestRate and frequency.');
-    }
-    method = t.interestMethod ?? 'FLAT';
-    rate = t.interestRate;
-    frequency = t.frequency;
-    productName = t.productName;
-  }
-  const today = todayIso();
-  const built = buildSchedule({ method, principal: t.principalAmount, rate, count: t.installmentCount, frequency, firstDueDate: addIntervals(today, frequency) });
-  const warnings: string[] = [];
-  if (built.effectiveRate > EFFECTIVE_RATE_WARNING) {
-    warnings.push(`Effective annual rate ${built.effectiveRate}% is above ${EFFECTIVE_RATE_WARNING}% (the commonly cited MRA ceiling on a declining-balance basis — verify).`);
-  }
-  return { method, rate, frequency, productName, productId, ...built, warnings };
-}
 
 const collectInstallmentSchema = z.object({
   amount: z.number().int().positive().max(5000000),
@@ -334,7 +281,7 @@ export function createOperationsRouter() {
 
   router.post(
     '/loans/preview',
-    requirePermission('loan:disburse'),
+    requirePermission('loan:apply'),
     ah(async (req, res) => {
       const parsed = loanTermsSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -351,50 +298,13 @@ export function createOperationsRouter() {
     }),
   );
 
-  router.post(
-    '/loans',
-    requirePermission('loan:disburse'),
-    requireIdempotency,
-    ah(async (req, res) => {
-      const parsed = createLoanSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ error: 'Invalid loan disbursement data', details: parsed.error.flatten() });
-        return;
-      }
-      const user = req.authUser!;
-      const result = await getDb().transaction(async (tx) => {
-        const [member] = await tx.select().from(members).where(and(eq(members.id, parsed.data.memberId), scopeWhere(user, members))).for('update');
-        if (!member) throw new HttpError(404, 'Member not found');
-        if (member.status !== 'ACTIVE') throw new HttpError(400, 'Loans can only be disbursed to ACTIVE members.');
-
-        const t = await resolveTerms(tx, user, parsed.data);
-        const principal = parsed.data.principalAmount;
-        const today = todayIso();
-        const loanCode = `LN-${new Date().getFullYear()}-${String(await nextSeq(tx, user.orgId, 'LN')).padStart(4, '0')}`;
-        const state = deriveLoanState(t.rows, today);
-
-        const [row] = await tx
-          .insert(loans)
-          .values({
-            id: makeId('loan'), orgId: user.orgId, branchId: member.branchId, samityId: member.samityId, memberId: member.id, loanCode,
-            productName: t.productName, productId: t.productId, interestMethod: t.method, purpose: parsed.data.purpose,
-            principalAmount: principal, interestRate: t.rate, serviceCharge: t.serviceCharge, totalPayable: t.totalPayable,
-            installmentCount: parsed.data.installmentCount, installmentAmount: t.installmentAmount, frequency: t.frequency,
-            effectiveRate: t.effectiveRate, disbursedAt: today, ...state,
-          })
-          .returning();
-        await tx.insert(loanInstallments).values(t.rows.map((r) => ({ loanId: row.id, ...r })));
-        await recordCashMovements(
-          tx,
-          { orgId: user.orgId, branchId: member.branchId, entryDate: today, referenceNo: loanCode, user, sourceType: 'loan', sourceId: row.id, journalDescription: `Loan disbursement ${loanCode}` },
-          [{ category: 'LOAN_DISBURSEMENT', description: `ঋণ বিতরণ: ${member.fullNameBn} (${member.memberCode})`, amount: principal, memberId: member.id, loanId: row.id }],
-        );
-        await audit(req, 'loan.disburse', 'loan', row.id, { loanCode, memberId: member.id, principal, method: t.method, rate: t.rate, effectiveRate: t.effectiveRate }, { ex: tx });
-        return { row, warnings: t.warnings };
-      });
-      res.status(201).json({ loan: toLoan(result.row), warnings: result.warnings });
-    }),
-  );
+  // Loans are no longer disbursed in one step: see /loan-applications (apply → approve → disburse).
+  router.post('/loans', (_req, res) => {
+    res.status(410).json({
+      error: 'Direct disbursement has been removed. Create a loan application; once a different approver approves it, disburse it.',
+      code: 'USE_LOAN_APPLICATIONS',
+    });
+  });
 
   router.post(
     '/loans/:id/collect',
