@@ -105,7 +105,8 @@ async function monthCloseFacts(ex: Executor, user: AuthUser, month: string): Pro
   const orgBranches = await ex.select().from(branches).where(eq(branches.orgId, user.orgId)).orderBy(branches.name);
   for (const b of orgBranches) {
     const last = await latestDayClose(ex, b.id);
-    if (!last || last.closeDate < endDate) blockers.push(`${b.name} is day-closed only through ${last?.closeDate ?? 'never'}; close every day up to ${endDate} first.`);
+    if (!last) blockers.push(`${b.name} has never been day-closed; close every day up to ${endDate} first.`);
+    else if (last.closeDate < endDate) blockers.push(`${b.name} is day-closed only through ${last.closeDate}; close every day up to ${endDate} first.`);
   }
   const snapshot = await monthSnapshot(ex, user, month, endDate);
   if (!snapshot.trialBalance.balanced) blockers.push('The trial balance does not balance.');
