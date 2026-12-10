@@ -41,6 +41,7 @@ import { CollectionSheetView } from './client/components/CollectionSheetView.tsx
 import { ChangePasswordView } from './client/components/ChangePasswordView.tsx';
 import { UsersView } from './client/components/UsersView.tsx';
 import { PeriodClosePanel } from './client/components/PeriodClosePanel.tsx';
+import { SetupView } from './client/components/SetupView.tsx';
 import { flushQueue, isNetworkError, offlineQueue, sessionCache, sheetCache } from './client/offlineQueue.ts';
 
 type TabKey = 'dashboard' | 'collection' | 'members' | 'loans' | 'savings' | 'ledger' | 'reports' | 'org' | 'users';
@@ -209,6 +210,16 @@ export function App() {
       ? [{ key: 'users' as const, label: lang === 'bn' ? 'কর্মী' : 'Staff', icon: UserCog }]
       : []),
   ];
+
+  if (!loading && !user && publicConfig?.needsSetup) {
+    return (
+      <SetupView
+        lang={lang}
+        onToggleLang={() => setLang((prev) => (prev === 'bn' ? 'en' : 'bn'))}
+        onDone={async () => setPublicConfig(await api.getConfig())}
+      />
+    );
+  }
 
   if (!loading && !user) {
     return (

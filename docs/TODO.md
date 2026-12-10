@@ -1,0 +1,33 @@
+# To-do: ready for a pilot branch
+
+The goal is simple: one real branch uses Progoti for its daily work, and real users tell us what to change. Build only what that needs. Everything else waits for their feedback.
+
+Day-to-day work already in place: members, loan applications and approval, disbursement, the collection sheet (including offline), savings, expenses, receipts, reversals, day and month close, and reports. The list below is what is still missing for a branch to start using it.
+
+## 1. Before the pilot (must have)
+
+- [x] **Start with a clean system.** Outside demo mode a new installation starts empty and shows a first-time setup page: the organization, the first branch with its opening cash, and the first admin. It is protected by a one-time setup code.
+- [x] **Add branches from the screen.** Admins add branches, with their opening cash, on the Organization page.
+- [x] **Manage loan products from the screen.** Admins add, edit and switch off products on the Organization page.
+- [ ] **Bring in existing members and running loans.** A real branch already has members with savings and loans halfway repaid on paper. Add one simple "existing loan" form: member, principal, rate, installments, start date, amount already repaid. The savings balance is already entered at registration. Without this, the branch can't stop using paper.
+- [ ] **Member passbook / statement.** One printable page per member: savings history, loan schedule and every payment. Members and field officers use this to settle disputes.
+- [ ] **Daily backup.** An automatic daily database backup kept off the server, plus one tested restore, written down step by step.
+- [ ] **Put it online for the branch.** One server with HTTPS and a domain. Test it on the phones field officers actually use (usually Android with Chrome), including the offline collection sheet on a weak network.
+- [ ] **Bangla quick guide for staff.** One short page per role, from [USER_GUIDE.md](USER_GUIDE.md).
+
+## 2. During the pilot (2–4 weeks, one branch)
+
+- [ ] Run Progoti alongside the paper registers for the first 2 weeks. At each day close, the cash count must match both.
+- [ ] Each week, ask each role three questions: what took too long, what was confusing, and what did you still have to do on paper?
+- [ ] Keep a simple feedback list (date, who, what happened, how often). Fix blockers within a few days; keep wishes for later.
+
+## 3. Wait for feedback (do not build yet)
+
+These are in [ROADMAP.md](ROADMAP.md). Pick them up only when pilot users ask for them:
+
+- Write-offs, waivers, rescheduling and loan top-ups.
+- Enforcing an interest-rate ceiling (currently a warning).
+- bKash / Nagad collections, and a real SMS gateway (set up, but off by default).
+- Exact MRA report formats beyond the current MIS report.
+- Alerts and fraud checks (collections outside meeting days and similar).
+- Two-factor sign-in and formal security testing (needed before scaling beyond the pilot).

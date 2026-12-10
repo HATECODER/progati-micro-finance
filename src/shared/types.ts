@@ -400,6 +400,8 @@ export interface AuditEntry {
 
 export interface PublicConfig {
   demoMode: boolean;
+  /** A real installation with no organization yet: show the first-time setup page. */
+  needsSetup?: boolean;
   demoPassword?: string;
   demoAccounts?: Array<{ email: string; name: string; nameBn: string; role: UserRole; orgCode: string }>;
 }

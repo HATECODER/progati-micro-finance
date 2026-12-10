@@ -271,7 +271,51 @@ export function createOperationsRouter() {
       try {
         const [row] = await getDb().insert(loanProducts).values({ id: makeId('prd'), orgId: req.authUser!.orgId, ...p }).returning();
         await audit(req, 'product.create', 'loan_product', row.id, { name: row.name, method: row.interestMethod, rate: row.interestRate });
-        res.status(201).json({ product: row });
+        res.status(201).json({ product: { ...row, active: row.active === 1 } });
+      } catch (err) {
+        if (isUniqueViolation(err)) return void res.status(409).json({ error: 'A product with this name already exists.' });
+        throw err;
+      }
+    }),
+  );
+
+  /**
+   * Edit a product or switch it off/on. Applications already made under it are re-checked at approval and
+   * disbursement: if the terms changed they are refused and must be made again, so nobody gets terms they
+   * were not approved for.
+   */
+  router.patch(
+    '/loan-products/:id',
+    requirePermission('product:manage'),
+    ah(async (req, res) => {
+      const parsed = productSchema.partial().extend({ active: z.boolean().optional() }).strict().safeParse(req.body);
+      if (!parsed.success || Object.keys(parsed.data).length === 0) {
+        res.status(400).json({ error: 'Invalid product changes', details: parsed.success ? undefined : parsed.error.flatten() });
+        return;
+      }
+      const user = req.authUser!;
+      const { active, ...fields } = parsed.data;
+      try {
+        const row = await getDb().transaction(async (tx) => {
+          const [before] = await tx.select().from(loanProducts).where(and(eq(loanProducts.id, req.params.id), eq(loanProducts.orgId, user.orgId))).for('update');
+          if (!before) throw new HttpError(404, 'Loan product not found');
+          const next = { ...before, ...fields };
+          if (next.minAmount > next.maxAmount || next.defaultInstallments > next.maxInstallments) {
+            throw new HttpError(400, 'minAmount must be ≤ maxAmount and defaultInstallments ≤ maxInstallments.');
+          }
+          const [updated] = await tx
+            .update(loanProducts)
+            .set({ ...fields, ...(active === undefined ? {} : { active: active ? 1 : 0 }) })
+            .where(eq(loanProducts.id, before.id))
+            .returning();
+          const changes: Record<string, { from: unknown; to: unknown }> = {};
+          for (const k of Object.keys(parsed.data) as Array<keyof typeof before>) {
+            if (before[k] !== updated[k]) changes[k] = { from: before[k], to: updated[k] };
+          }
+          await audit(req, 'product.update', 'loan_product', before.id, { name: updated.name, changes }, { ex: tx });
+          return updated;
+        });
+        res.json({ product: { ...row, active: row.active === 1 } });
       } catch (err) {
         if (isUniqueViolation(err)) return void res.status(409).json({ error: 'A product with this name already exists.' });
         throw err;

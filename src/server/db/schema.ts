@@ -46,7 +46,7 @@ export const branches = pgTable('branches', {
   nameBn: text('name_bn').notNull(),
   code: text('code').notNull(),
   district: text('district').notNull(),
-});
+}, (t) => [uniqueIndex('branches_org_code_uq').on(t.orgId, t.code)]);
 
 export const samities = pgTable(
   'samities',

@@ -3,6 +3,7 @@ import { Building2, MapPin, Plus, X } from 'lucide-react';
 import type { Branch, Organization, Samity } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { COPY, formatBDT, type Lang } from '../i18n.ts';
+import { BranchesPanel, LoanProductsPanel } from './OrgAdminPanels.tsx';
 
 interface OrgSettingsViewProps {
   org: Organization;
@@ -142,11 +143,14 @@ export function OrgSettingsView({
         )}
       </div>
 
+      <BranchesPanel branches={branches} canEdit={canEditSettings} lang={lang} onRefresh={onRefresh} onNotify={onNotify} />
+      <LoanProductsPanel canEdit={canEditSettings} lang={lang} onNotify={onNotify} />
+
       {/* Samity List */}
       <div className="rounded-xl border border-[#DCE2DA] bg-white p-6">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-semibold text-[#18221E]">
-            {lang === 'bn' ? 'সমিতি ও শাখা তালিকা' : 'Samities & Branches'}
+            {lang === 'bn' ? 'সমিতি তালিকা' : 'Samities'}
           </h3>
           <button
             type="button"

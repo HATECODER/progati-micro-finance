@@ -71,6 +71,13 @@
       "when": 1796929084322,
       "tag": "0009_approval_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796930168940,
+      "tag": "0010_first_setup",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,7 @@
 # Progoti — Gap Analysis & TODO
 
+> **Current focus:** get one pilot branch working day to day, then build from real user feedback. See [TODO.md](TODO.md) for the short list. The items below wait for that feedback.
+
 **Date:** 2026-12-10
 
 **Compared against:**

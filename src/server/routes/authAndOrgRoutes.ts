@@ -4,12 +4,48 @@ import { z } from 'zod';
 import { getDb } from '../db/client.ts';
 import { auditLog, branches, organizations, samities, users } from '../db/schema.ts';
 import { toAuthUser } from '../db/repo.ts';
-import { ah, makeId, scopeWhere } from '../db/util.ts';
+import { ah, isUniqueViolation, makeId, scopeWhere } from '../db/util.ts';
 import { addSession, revokeSession, revokeUserSessions } from '../middleware/auth.ts';
 import { WindowCounter } from '../middleware/rateLimit.ts';
 import { audit } from '../audit.ts';
-import { clientIp, config, newSessionToken, requirePermission, verifyPassword } from '../security.ts';
+import { clientIp, config, newSessionToken, passwordProblem, requirePermission, verifyPassword } from '../security.ts';
+import { createBranch, needsSetup, runSetup, setupTokenMatches } from '../setup.ts';
 import type { AuthUser, PublicConfig } from '../../shared/types.ts';
+
+const text = (min: number, max: number) => z.string().trim().min(min).max(max);
+const branchSchema = z
+  .object({
+    name: text(2, 120),
+    nameBn: text(2, 120),
+    district: text(2, 60),
+    openingCash: z.number().int().min(0).max(1_000_000_000),
+  })
+  .strict();
+const setupSchema = z
+  .object({
+    setupCode: z.string().min(1).max(200),
+    organization: z
+      .object({
+        name: text(2, 160),
+        nameBn: text(2, 160),
+        /** Prefix of member codes, e.g. PRG → PRG-1001. */
+        shortCode: z.string().trim().toUpperCase().regex(/^[A-Z]{2,6}$/, 'Short code: 2–6 letters, e.g. PRG'),
+        registrationNo: text(2, 60),
+        address: text(5, 300),
+        phone: text(5, 40),
+      })
+      .strict(),
+    branch: branchSchema,
+    admin: z
+      .object({
+        name: text(2, 120),
+        nameBn: text(2, 120),
+        email: z.string().trim().toLowerCase().email().max(254),
+        password: z.string().min(1).max(256),
+      })
+      .strict(),
+  })
+  .strict();
 
 const orgSettingsSchema = z
   .object({
@@ -53,7 +89,7 @@ export function createPublicRouter(options: { loginRateLimit?: boolean } = {}) {
   router.get(
     '/config',
     ah(async (_req, res) => {
-      const body: PublicConfig = { demoMode: config.demoMode };
+      const body: PublicConfig = { demoMode: config.demoMode, needsSetup: !config.demoMode && (await needsSetup(getDb())) };
       if (config.demoMode) {
         body.demoPassword = process.env.DEMO_PASSWORD ? undefined : 'progoti-demo-2026';
         const rows = await getDb()
@@ -66,6 +102,44 @@ export function createPublicRouter(options: { loginRateLimit?: boolean } = {}) {
         body.demoAccounts = rows;
       }
       res.json(body);
+    }),
+  );
+
+  /** First-time setup of a real installation. Works once, only while the database has no organization. */
+  router.post(
+    '/setup',
+    ah(async (req, res) => {
+      if (config.demoMode || !(await needsSetup(getDb()))) {
+        res.status(409).json({ error: 'This system is already set up.' });
+        return;
+      }
+      const ip = clientIp(req);
+      if (limitOn && attemptsByIp.hit(ip)) {
+        res.status(429).json({ error: 'Too many attempts. Try again later.' });
+        return;
+      }
+      const parsed = setupSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid setup', details: parsed.error.flatten() });
+        return;
+      }
+      if (!setupTokenMatches(parsed.data.setupCode)) {
+        res.status(403).json({ error: 'The setup code is wrong. It is printed in the server log when the server starts.' });
+        return;
+      }
+      const { admin } = parsed.data;
+      const weak = passwordProblem(admin.password, { email: admin.email, name: admin.name });
+      if (weak) {
+        res.status(400).json({ error: weak });
+        return;
+      }
+      const done = await getDb().transaction((tx) => runSetup(tx, parsed.data));
+      if (!done) {
+        res.status(409).json({ error: 'This system is already set up.' });
+        return;
+      }
+      await audit(req, 'org.setup', 'organization', done.org.id, { name: done.org.name, branch: done.branch.code, admin: done.admin.email }, { actor: toAuthUser(done.admin) });
+      res.status(201).json({ ok: true, email: done.admin.email });
     }),
   );
 
@@ -166,6 +240,31 @@ export function createAuthAndOrgRouter() {
         return row;
       });
       res.status(201).json({ samity });
+    }),
+  );
+
+  /** Add a branch (admin). Opening cash is posted as cash in hand against the capital fund. */
+  router.post(
+    '/org/branches',
+    requirePermission('org:settings'),
+    ah(async (req, res) => {
+      const parsed = branchSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid branch', details: parsed.error.flatten() });
+        return;
+      }
+      const user = req.authUser!;
+      try {
+        const branch = await getDb().transaction(async (tx) => {
+          const row = await createBranch(tx, user.orgId, parsed.data, user.id);
+          await audit(req, 'branch.create', 'branch', row.id, { code: row.code, name: row.name, openingCash: parsed.data.openingCash }, { ex: tx });
+          return row;
+        });
+        res.status(201).json({ branch });
+      } catch (err) {
+        if (isUniqueViolation(err)) return void res.status(409).json({ error: 'A branch was just added; try again.' });
+        throw err;
+      }
     }),
   );
 

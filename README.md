@@ -39,6 +39,8 @@ docker compose up --build        # PostgreSQL 17 + the app on http://localhost:3
 
 To run without Docker, set `DATABASE_URL`, then run `npm run build` and `npm start`. Migrations run automatically on startup. The built server always runs in production mode and refuses to start without a database.
 
+**First-time setup.** A real installation (`DEMO_MODE` off) starts with an empty database. Open the app in a browser and it shows a setup page. Enter the setup code, your organization's details, the first branch and its opening cash, and the first admin account. The setup code is the `SETUP_TOKEN` value if you set one; otherwise it is printed in the server log at startup. Setup works once. Then sign in as the admin and add staff, more branches, loan products and samities from the screens.
+
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/health` | Liveness check |
@@ -64,6 +66,6 @@ Logs are JSON lines, one per request, each with an `X-Request-Id`.
 
 ## Security notes
 
-- **Never set `DEMO_MODE=true` in production.** Outside demo mode, seeded users sign in with `SEED_USER_PASSWORD` and must change it at first sign-in.
+- **Never set `DEMO_MODE=true` in production.** Outside demo mode nothing is seeded; the first admin is created through the first-time setup page, protected by a one-time setup code.
 - Set `TRUST_PROXY` only when running behind a reverse proxy.
 - See [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) for the audit findings and the permission matrix.

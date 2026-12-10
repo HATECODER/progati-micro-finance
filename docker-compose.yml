@@ -20,7 +20,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://progoti:${POSTGRES_PASSWORD:-change-me-locally}@db:5432/progoti
-      # Demo data with a known password. Remove for any real deployment and set SEED_USER_PASSWORD.
+      # Demo data with a known password. For a real deployment set DEMO_MODE to 'false': the app then starts
+      # empty and shows a first-time setup page (the setup code is printed in the server log).
       DEMO_MODE: 'true'
       TRUST_PROXY: ''
     ports:

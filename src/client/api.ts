@@ -120,6 +120,23 @@ export interface LoanProduct {
   typicalEffectiveRate: number;
 }
 
+export type LoanProductPayload = Omit<LoanProduct, 'id' | 'active' | 'typicalEffectiveRate'>;
+
+export interface BranchPayload {
+  name: string;
+  nameBn: string;
+  district: string;
+  /** Cash in hand when the branch starts using Progoti. */
+  openingCash: number;
+}
+
+export interface SetupPayload {
+  setupCode: string;
+  organization: { name: string; nameBn: string; shortCode: string; registrationNo: string; address: string; phone: string };
+  branch: BranchPayload;
+  admin: { name: string; nameBn: string; email: string; password: string };
+}
+
 export interface LoanTerms {
   productId?: string;
   productName?: string;
@@ -444,6 +461,16 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   listReversals: () => request<{ reversals: Reversal[] }>('/api/reversals'),
+
+  // ---------- First-time setup ----------
+  runSetup: (payload: SetupPayload) => request<{ ok: boolean; email: string }>('/api/public/setup', { method: 'POST', body: JSON.stringify(payload) }),
+
+  // ---------- Branches and loan products (admin) ----------
+  createBranch: (payload: BranchPayload) => request<{ branch: Branch }>('/api/org/branches', { method: 'POST', body: JSON.stringify(payload) }),
+  createLoanProduct: (payload: LoanProductPayload) =>
+    request<{ product: LoanProduct }>('/api/loan-products', { method: 'POST', body: JSON.stringify(payload) }),
+  updateLoanProduct: (id: string, changes: Partial<LoanProductPayload> & { active?: boolean }) =>
+    request<{ product: LoanProduct }>(`/api/loan-products/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(changes) }),
 
   // ---------- Organization settings ----------
   updateOrgSettings: (payload: { managerApprovalLimit: number }) =>

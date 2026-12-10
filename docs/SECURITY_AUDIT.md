@@ -52,6 +52,7 @@ Also added:
 | Reopen the latest day close | ✓ | | | |
 | Close a month (final) | ✓ | | | |
 | Close a fiscal year (final) | ✓ | | | |
+| Add a branch, manage loan products | ✓ | | | |
 | View day and month closes | ✓ | ✓ | | ✓ |
 | Collect installment | ✓ | ✓ | ✓ | |
 | Savings deposit | ✓ | ✓ | ✓ | ✓ |
@@ -106,6 +107,13 @@ Also added:
 - **Month close.** Admin only, once the month has ended and every branch is day-closed through its end. Months close in order, each once (unique index). It is final, and it stores a snapshot of the trial balance, income statement and per-branch cash.
 - **Fiscal year close** (`src/server/fiscalYear.ts`, `tests/fiscal-year.test.ts`, 5 tests). Admin only. The year must have ended, every month in it must be month-closed, and years close in order, once each (unique index). Each branch gets a closing journal entry dated the year end that moves every income and expense balance into Accumulated Surplus (3200). These are the only postings allowed into a closed period: `postJournal` marks them explicitly, and the database trigger accepts one only if a matching `fiscal_year_closes` row (same id, organization and date) exists. The income statement leaves closing entries out, so a closed year still reports its own income and expenses. Month closes and fiscal-year closes are append-only at the database level.
 - **Business date.** "Today" is computed in `BUSINESS_TIMEZONE` (default Asia/Dhaka). Before this, between midnight and 06:00 in Dhaka the server still used the previous (UTC) day.
+
+**First-time setup** (`src/server/setup.ts`, `tests/first-setup.test.ts`, 5 tests):
+- **Nothing seeded outside demo mode.** A real installation has no users until setup, so there are no default or shared passwords.
+- **The setup page can't be claimed by a stranger.** `POST /api/public/setup` needs a setup code: `SETUP_TOKEN`, or a random code printed in the server log at startup. It is compared in constant time and rate-limited per IP.
+- **Once only.** The endpoint works only while the database has no organization, and refuses in demo mode. Concurrent attempts are serialised with a table lock, so only one can succeed.
+- **Strong admin password.** The first admin's password must meet the normal password rules. Setup is audited.
+- **Branches and products.** Only admins add branches (`POST /api/org/branches`, codes assigned automatically, unique per organization) and manage loan products (`PATCH /api/loan-products/:id`, unknown fields refused, changes audited). A product whose terms change can't be used to disburse applications made under the old terms. A switched-off product can't be used for new applications.
 
 **Approval limits** (`src/server/routes/loanApplicationRoutes.ts`, `tests/approval-limits.test.ts`, 5 tests):
 - **Exposure, not loan size.** A branch manager may approve only while the member's exposure stays within the organization's limit. Exposure is the new principal, plus principal still owed on open loans, plus any other approved application not yet disbursed. Splitting a large loan into smaller ones does not get around it. The member row is locked during approval, so two approvals can't race past the check.
@@ -165,6 +173,6 @@ At the end it also checks every receipt, SMS receipt and skip counts, reminder d
 ```bash
 npm install
 npm run lint        # tsc --noEmit
-npm test            # 188 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, fiscal year, approval limits, 8-week pilot
+npm test            # 193 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, fiscal year, approval limits, first-time setup, 8-week pilot
 npm audit --omit=dev
 ```

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "branches_org_code_uq" ON "branches" USING btree ("org_id","code");

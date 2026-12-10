@@ -6,6 +6,7 @@ import { addDays, addIntervals } from '../finance.ts';
 import { allocatePayment, buildFlatSchedule, deriveLoanState } from '../loans/schedule.ts';
 import { config, hashPassword, todayIso } from '../security.ts';
 import { log } from '../logger.ts';
+import { announceSetup } from '../setup.ts';
 import type { InstallmentFrequency, LedgerCategory } from '../../shared/types.ts';
 
 const today = todayIso();
@@ -130,20 +131,20 @@ export async function seedIfEmpty(db: Db): Promise<void> {
     await ensureReferenceData(db);
     return;
   }
+  // A real installation starts empty: the organization is created through the first-time setup page.
+  if (!config.demoMode) {
+    announceSetup();
+    return;
+  }
 
-  const password = config.demoMode ? process.env.DEMO_PASSWORD || 'progoti-demo-2026' : process.env.SEED_USER_PASSWORD;
-  if (!password) log.warn('seed.no_password', { hint: 'Set DEMO_MODE=true or SEED_USER_PASSWORD; seeded users cannot sign in.' });
+  const password = process.env.DEMO_PASSWORD || 'progoti-demo-2026';
 
   await db.transaction(async (tx) => {
     await tx.insert(t.organizations).values(organizations);
     for (const o of organizations) await createChartOfAccounts(tx, o.id);
     await tx.insert(t.branches).values(branches);
     await tx.insert(t.samities).values(samities);
-    // Outside demo mode SEED_USER_PASSWORD is shared by every seeded account, so each person must replace it.
-    const mustChangePassword = config.demoMode ? 0 : 1;
-    await tx
-      .insert(t.users)
-      .values(users.map((u) => ({ ...u, passwordHash: password ? hashPassword(password) : null, mustChangePassword })));
+    await tx.insert(t.users).values(users.map((u) => ({ ...u, passwordHash: hashPassword(password), mustChangePassword: 0 })));
     // Inserted oldest-last so default newest-first ordering shows mem-1 / loan-1 first.
     await tx.insert(t.members).values([...members].reverse().map((m) => ({ ...m, status: 'ACTIVE' as const })));
 
