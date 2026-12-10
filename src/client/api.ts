@@ -1,6 +1,11 @@
 import type {
   AuthUser,
   Branch,
+  BranchCloseStatus,
+  DayClose,
+  DayClosePreview,
+  MonthClose,
+  MonthClosePreview,
   DashboardSummary,
   LedgerEntry,
   Loan,
@@ -426,6 +431,20 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   listReversals: () => request<{ reversals: Reversal[] }>('/api/reversals'),
+
+  // ---------- Day-end and month-end close ----------
+  listPeriodCloses: () =>
+    request<{ today: string; branches: BranchCloseStatus[]; dayCloses: DayClose[]; monthCloses: MonthClose[] }>('/api/period-closes'),
+  previewDayClose: (branchId: string, date: string) =>
+    request<{ preview: DayClosePreview }>(`/api/period-closes/day/preview?branchId=${encodeURIComponent(branchId)}&date=${encodeURIComponent(date)}`),
+  closeDay: (payload: { branchId: string; closeDate: string; countedCash: number; note?: string }) =>
+    request<{ dayClose: DayClose }>('/api/period-closes/day', { method: 'POST', body: JSON.stringify(payload) }),
+  reopenDay: (id: string, reason: string) =>
+    request<{ dayClose: DayClose }>(`/api/period-closes/day/${encodeURIComponent(id)}/reopen`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  previewMonthClose: (month: string) =>
+    request<{ preview: MonthClosePreview }>(`/api/period-closes/month/preview?month=${encodeURIComponent(month)}`),
+  closeMonth: (month: string) =>
+    request<{ monthClose: MonthClose }>('/api/period-closes/month', { method: 'POST', body: JSON.stringify({ month }) }),
 
   // ---------- Staff accounts ----------
   changePassword: (payload: { currentPassword: string; newPassword: string }) =>

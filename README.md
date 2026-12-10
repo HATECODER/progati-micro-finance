@@ -6,6 +6,7 @@ A web application for managing microfinance operations, loans, savings, and memb
 - Member registration and profile management
 - **Loan approval workflow (maker–checker)**: a field officer or manager applies, a *different* manager or admin approves, and only then can the loan be disbursed.
 - **Reversals**: managers can reverse a mistaken collection, savings transaction or expense with a stated reason, but never one they recorded themselves. Nothing is deleted; opposite entries are posted, the member is told by SMS, and a reprinted receipt is marked cancelled.
+- **Day-end and month-end close**: a manager counts the cash and closes the branch day; nothing can then be posted into it. An admin closes each month once every branch is closed through its end. The journal and cash book are append-only in the database.
 - Loan disbursement with a generated **repayment schedule**. Payments are applied to the oldest installment first, service charge before principal.
 - **Automatic overdue tracking**, and a **Portfolio-at-Risk** report with ageing buckets and loan-loss provisioning
 - Savings deposits and withdrawals, with a lien against outstanding loans
@@ -44,6 +45,8 @@ To run without Docker, set `DATABASE_URL`, then run `npm run build` and `npm sta
 | `GET /api/ready` | Readiness check (database reachable) |
 
 Logs are JSON lines, one per request, each with an `X-Request-Id`.
+
+**Business date:** day closes, receipts and back-dating limits use the date in `BUSINESS_TIMEZONE` (default `Asia/Dhaka`), whatever time zone the server runs in.
 
 **SMS:** set `SMS_PROVIDER=http` and the `SMS_HTTP_*` variables (see `.env.example`) to connect a Bangladeshi SMS gateway. Production defaults to `none`, which queues messages but does not send them. The SMS log is on the *Samity & branches* page.
 

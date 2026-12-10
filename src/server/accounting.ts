@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Executor } from './db/client.ts';
 import { accounts, journalEntries, journalLines, ledgerEntries } from './db/schema.ts';
 import { makeId } from './db/util.ts';
+import { assertPeriodOpen } from './periods.ts';
 import type { AuthUser, LedgerCategory, LedgerDirection } from '../shared/types.ts';
 
 export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
@@ -75,6 +76,7 @@ export async function postJournal(ex: Executor, input: JournalInput): Promise<st
   if (lines.length < 2 || dr !== cr || dr === 0) {
     throw new Error(`Unbalanced journal entry ${input.referenceNo}: debit ${dr} != credit ${cr}`);
   }
+  await assertPeriodOpen(ex, input.orgId, input.branchId, input.entryDate);
   const id = makeId('jnl');
   await ex.insert(journalEntries).values({
     id,
@@ -145,6 +147,8 @@ export async function recordCashMovements(
       recordedById: ctx.user.id,
     }));
   if (rows.length === 0) return [];
+  // Checked before the cash-book rows are written, so a closed period gives a clear 409, not a database error.
+  await assertPeriodOpen(ex, ctx.orgId, ctx.branchId, ctx.entryDate);
   const inserted = await ex.insert(ledgerEntries).values(rows).returning();
   await postJournal(ex, {
     orgId: ctx.orgId,

@@ -187,6 +187,70 @@ export interface SavingsTransaction {
   reversalOf?: string;
 }
 
+/** Day-end close of one branch. */
+export interface DayClose {
+  id: string;
+  branchId: string;
+  fromDate: string | null;
+  closeDate: string;
+  systemCash: number;
+  countedCash: number;
+  /** countedCash − systemCash: positive = over, negative = short. */
+  difference: number;
+  note: string | null;
+  status: 'CLOSED' | 'REOPENED';
+  closedByName: string;
+  closedAt: string;
+  reopenedByName: string | null;
+  reopenedAt: string | null;
+  reopenReason: string | null;
+}
+
+export interface MonthCloseSnapshot {
+  trialBalance: { totalDebit: number; totalCredit: number; balanced: boolean };
+  incomeStatement: { totalIncome: number; totalExpenses: number; netSurplus: number };
+  branchCash: Array<{ branchId: string; cash: number }>;
+}
+
+/** Month-end close of an organization (final). */
+export interface MonthClose {
+  id: string;
+  month: string;
+  endDate: string;
+  closedByName: string;
+  closedAt: string;
+  snapshot: MonthCloseSnapshot;
+}
+
+export interface BranchCloseStatus {
+  branchId: string;
+  branchName: string;
+  branchNameBn: string;
+  /** Last day-closed date (null = never closed). */
+  closedThrough: string | null;
+  /** Last date that can no longer be posted to (day or month close, whichever is later). */
+  lockDate: string | null;
+}
+
+export interface DayClosePreview {
+  branchId: string;
+  fromDate: string | null;
+  closeDate: string;
+  /** Cash in hand per the books as of closeDate. */
+  systemCash: number;
+  inflow: number;
+  outflow: number;
+  entries: number;
+  blockers: string[];
+}
+
+export interface MonthClosePreview {
+  month: string;
+  endDate: string;
+  blockers: string[];
+  snapshot: MonthCloseSnapshot;
+}
+
 export type ReversalKind = 'LOAN_COLLECTION' | 'SAVINGS' | 'LEDGER_ENTRY';
 
 /** A posted reversal (the original entry stays; negative rows cancel it). */

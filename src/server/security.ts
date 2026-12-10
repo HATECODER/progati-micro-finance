@@ -113,6 +113,12 @@ export const ROLE_PERMISSIONS = {
   'ledger:entry': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
   /** Reverse a posted collection, savings transaction or ledger entry (never one's own). */
   'txn:reverse': ['ADMIN', 'BRANCH_MANAGER'],
+  /** Count the cash and close a branch's day (own branch for managers). */
+  'period:closeDay': ['ADMIN', 'BRANCH_MANAGER'],
+  /** Reopen the latest day close of a branch. */
+  'period:reopenDay': ['ADMIN'],
+  /** Close a month for the whole organization (final). */
+  'period:closeMonth': ['ADMIN'],
   'samity:create': ['ADMIN', 'BRANCH_MANAGER'],
   'audit:view': ['ADMIN', 'BRANCH_MANAGER'],
   'reports:accounts': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
@@ -159,8 +165,14 @@ export function presentMember(member: Member, user: AuthUser): Member {
 }
 
 // ---------- Dates ----------
-export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+/**
+ * The business date (YYYY-MM-DD) in the organization's timezone, not UTC. Bangladesh is UTC+6: with UTC,
+ * anything posted between midnight and 6 am would land on the previous day, which may already be closed.
+ */
+export function todayIso(now: Date = new Date()): string {
+  const tz = process.env.BUSINESS_TIMEZONE || 'Asia/Dhaka';
+  // en-CA formats as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
 export function isValidIsoDate(value: string): boolean {

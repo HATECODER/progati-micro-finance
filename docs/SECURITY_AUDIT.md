@@ -47,6 +47,10 @@ Also added:
 | Disburse an approved loan | ✓ | ✓ | | |
 | Reverse a collection, savings transaction or ledger entry (not one's own) | ✓ | ✓ | | |
 | View the reversals list | ✓ | ✓ | | ✓ |
+| Close a day (cash count) | ✓ | own branch | | |
+| Reopen the latest day close | ✓ | | | |
+| Close a month (final) | ✓ | | | |
+| View day and month closes | ✓ | ✓ | | ✓ |
 | Collect installment | ✓ | ✓ | ✓ | |
 | Savings deposit | ✓ | ✓ | ✓ | ✓ |
 | Savings withdrawal | ✓ | ✓ | | ✓ |
@@ -89,6 +93,15 @@ Also added:
 - **Once only.** Each reference can be reversed once, enforced by a unique index, and two simultaneous attempts produce exactly one reversal. A reversal can't itself be reversed. Loan disbursements can't be reversed through this path.
 - **Visible.** The member gets an SMS. A reprinted receipt is marked CANCELLED, with the reversal number and reason. The cash book and savings lists link each reversal and its original. Every reversal is audited and listed at `GET /api/reversals`.
 - **Scope.** Other organizations and branches get 404, and reference numbers are validated before any lookup.
+
+**Day-end and month-end close** (`src/server/periods.ts`, `src/server/routes/periodCloseRoutes.ts`, `tests/period-close.test.ts`, 9 tests):
+- **Closed means closed.** Every posting goes through `postJournal` or `recordCashMovements`, which refuse a date on or before the branch's lock date (the later of its last day close and the org's last month close). A database trigger on `journal_entries` and `ledger_entries` enforces the same rule, so a bug or a direct SQL insert can't back-date into a closed period. Corrections go in the current day, as reversals.
+- **Append-only books.** Database triggers refuse any UPDATE or DELETE on `journal_entries`, `journal_lines` and `ledger_entries`.
+- **No race with the count.** A posting takes a share lock on its branch row and a close takes an exclusive one, so nothing can slip into a day while its cash is being counted.
+- **Cash count.** The close records the cash per the books and the cash counted. A difference needs an explanation of at least 10 characters, and a database check enforces this too.
+- **Reopen.** Admin only, only the latest close of a branch, never inside a closed month, with a reason. It is audited and the old close stays in the history.
+- **Month close.** Admin only, once the month has ended and every branch is day-closed through its end. Months close in order, each once (unique index). It is final, and it stores a snapshot of the trial balance, income statement and per-branch cash.
+- **Business date.** "Today" is computed in `BUSINESS_TIMEZONE` (default Asia/Dhaka). Before this, between midnight and 06:00 in Dhaka the server still used the previous (UTC) day.
 
 **Loan approval workflow** (`src/server/routes/loanApplicationRoutes.ts`, `tests/loan-applications.test.ts`, 23 tests):
 - **No single-step disbursement.** `POST /api/loans` returns 410. A loan exists only after three steps: an application, an approval by a different person, and a disbursement. Only the last step moves money.
@@ -141,6 +154,6 @@ At the end it also checks every receipt, SMS receipt and skip counts, reminder d
 ```bash
 npm install
 npm run lint        # tsc --noEmit
-npm test            # 165 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, 8-week pilot
+npm test            # 174 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, 8-week pilot
 npm audit --omit=dev
 ```

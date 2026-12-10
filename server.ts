@@ -13,6 +13,7 @@ import { createFieldRouter } from './src/server/routes/fieldRoutes.ts';
 import { createUserRouter } from './src/server/routes/userRoutes.ts';
 import { createLoanApplicationRouter } from './src/server/routes/loanApplicationRoutes.ts';
 import { createReversalRouter } from './src/server/routes/reversalRoutes.ts';
+import { createPeriodCloseRouter } from './src/server/routes/periodCloseRoutes.ts';
 import { closeDb, dbDriver, initDb, pingDb } from './src/server/db/client.ts';
 import { HttpError } from './src/server/db/util.ts';
 import { startJobs } from './src/server/jobs.ts';
@@ -86,6 +87,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api', createOperationsRouter());
   app.use('/api', createLoanApplicationRouter());
   app.use('/api', createReversalRouter());
+  app.use('/api', createPeriodCloseRouter());
   app.use('/api', createFinanceAndPlatformRouter());
   app.use('/api', createReportsRouter());
   app.use('/api', createFieldRouter());
@@ -102,6 +104,11 @@ export function createApp(options: AppOptions = {}) {
     }
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: err.message });
+      return;
+    }
+    // The database's own period-lock and append-only triggers (the API normally refuses first).
+    if (/period closed|is append-only/.test(String((err as { cause?: { message?: string } }).cause?.message ?? err.message))) {
+      res.status(409).json({ error: 'The books for this period are closed.' });
       return;
     }
     if (err.type === 'entity.too.large') {

@@ -7,7 +7,7 @@ import { findMember } from '../db/repo.ts';
 import { ah, nextCode, scopeWhere } from '../db/util.ts';
 import { directionOf, recordCashMovements } from '../accounting.ts';
 import { audit } from '../audit.ts';
-import { monthBuckets } from '../finance.ts';
+import { addDays, monthBuckets } from '../finance.ts';
 import { requireIdempotency } from '../middleware/idempotency.ts';
 import { postSavings } from '../services/payments.ts';
 import { reversalLinks } from '../services/reversals.ts';
@@ -277,7 +277,7 @@ export function createFinanceAndPlatformRouter() {
       }
       const today = todayIso();
       const entryDate = parsed.data.entryDate || today;
-      const earliest = new Date(Date.now() - config.ledgerBackdateDays * 86_400_000).toISOString().slice(0, 10);
+      const earliest = addDays(today, -config.ledgerBackdateDays);
       if (!isValidIsoDate(entryDate) || entryDate > today || entryDate < earliest) {
         res.status(400).json({ error: `Entry date must be a valid date within the last ${config.ledgerBackdateDays} days.` });
         return;

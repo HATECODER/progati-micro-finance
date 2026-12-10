@@ -40,6 +40,7 @@ import { SmsLogPanel } from './client/components/SmsLogPanel.tsx';
 import { CollectionSheetView } from './client/components/CollectionSheetView.tsx';
 import { ChangePasswordView } from './client/components/ChangePasswordView.tsx';
 import { UsersView } from './client/components/UsersView.tsx';
+import { PeriodClosePanel } from './client/components/PeriodClosePanel.tsx';
 import { flushQueue, isNetworkError, offlineQueue, sessionCache, sheetCache } from './client/offlineQueue.ts';
 
 type TabKey = 'dashboard' | 'collection' | 'members' | 'loans' | 'savings' | 'ledger' | 'reports' | 'org' | 'users';
@@ -439,6 +440,11 @@ export function App() {
             />
           )}
 
+          {activeTab === 'ledger' && user && user.role !== 'FIELD_OFFICER' && (
+            <div className="mb-5">
+              <PeriodClosePanel role={user.role} lang={lang} onChanged={loadWorkspaceData} onNotify={notify} />
+            </div>
+          )}
           {activeTab === 'ledger' && (
             <LedgerView
               canReverse={user?.role === 'ADMIN' || user?.role === 'BRANCH_MANAGER'}

@@ -43,6 +43,13 @@
       "when": 1796925797699,
       "tag": "0005_reversals",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796926731049,
+      "tag": "0006_period_close",
+      "breakpoints": true
     }
   ]
 }

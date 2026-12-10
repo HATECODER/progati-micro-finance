@@ -382,6 +382,66 @@ export const reversals = pgTable(
   ],
 );
 
+/**
+ * Day-end close of one branch: the cash count is reconciled with the books, and nothing can then be posted
+ * to that branch dated on or before closeDate. Only the latest close can be reopened (by an admin).
+ */
+export const branchDayCloses = pgTable(
+  'branch_day_closes',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull().references(() => branches.id),
+    /** First day this close covers (the day after the previous close); null for a branch's first close. */
+    fromDate: date('from_date', { mode: 'string' }),
+    closeDate: date('close_date', { mode: 'string' }).notNull(),
+    /** Cash in hand per the journal, as of closeDate. */
+    systemCash: integer('system_cash').notNull(),
+    countedCash: integer('counted_cash').notNull(),
+    /** countedCash − systemCash: positive = cash over, negative = cash short. */
+    difference: integer('difference').notNull(),
+    note: text('note'),
+    status: text('status').$type<'CLOSED' | 'REOPENED'>().notNull(),
+    closedById: text('closed_by_id').notNull().references(() => users.id),
+    closedByName: text('closed_by_name').notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    reopenedById: text('reopened_by_id').references(() => users.id),
+    reopenedByName: text('reopened_by_name'),
+    reopenedAt: timestamp('reopened_at', { withTimezone: true, mode: 'date' }),
+    reopenReason: text('reopen_reason'),
+    createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    uniqueIndex('day_closes_one_per_date_uq').on(t.branchId, t.closeDate).where(sql`${t.status} = 'CLOSED'`),
+    index('day_closes_branch_idx').on(t.branchId, t.status, t.closeDate),
+    check('day_closes_difference', sql`${t.difference} = ${t.countedCash} - ${t.systemCash}`),
+    check('day_closes_counted_nonneg', sql`${t.countedCash} >= 0`),
+    // A cash difference must be explained.
+    check('day_closes_difference_explained', sql`${t.difference} = 0 or coalesce(length(${t.note}), 0) >= 10`),
+  ],
+);
+
+/**
+ * Month-end close of a whole organization. Final: it cannot be reopened. Corrections to a closed month are
+ * posted in the current period (e.g. as reversals).
+ */
+export const monthCloses = pgTable(
+  'month_closes',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    /** YYYY-MM */
+    month: text('month').notNull(),
+    endDate: date('end_date', { mode: 'string' }).notNull(),
+    closedById: text('closed_by_id').notNull().references(() => users.id),
+    closedByName: text('closed_by_name').notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    /** Trial balance, income statement and branch cash at the close, frozen for the record. */
+    snapshot: jsonb('snapshot').notNull(),
+  },
+  (t) => [uniqueIndex('month_closes_org_month_uq').on(t.orgId, t.month)],
+);
+
 export const journalEntries = pgTable(
   'journal_entries',
   {

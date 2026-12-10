@@ -4,6 +4,7 @@ import type { Executor, Tx } from '../db/client.ts';
 import { installmentCollections, ledgerEntries, loanInstallments, loans, members, reversals, savingsTransactions } from '../db/schema.ts';
 import { HttpError, isUniqueViolation, makeId, nextCode } from '../db/util.ts';
 import { cashJournalLines, postJournal } from '../accounting.ts';
+import { assertPeriodOpen } from '../periods.ts';
 import { audit } from '../audit.ts';
 import { deriveLoanState, unallocatePayment, type ScheduleRow } from '../loans/schedule.ts';
 import { notifyMember, smsTemplates } from '../sms/index.ts';
@@ -212,6 +213,7 @@ export async function reverseEntry(tx: Tx, req: express.Request, user: AuthUser,
   }
 
   // Cash book: the same categories with negative amounts, so every total nets to zero.
+  await assertPeriodOpen(tx, user.orgId, t.branchId, today);
   await tx.insert(ledgerEntries).values(
     t.cashRows.map((r) => ({
       id: makeId('led'), orgId: r.orgId, branchId: r.branchId, entryDate: today, referenceNo: reversalReference, direction: r.direction,

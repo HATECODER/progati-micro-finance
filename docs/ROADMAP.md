@@ -42,10 +42,13 @@ The core ledger and the collection flow match Fineract's level. The gaps are in 
 - [ ] **Approval limits.** Loans above an amount set by the organization need an admin's approval, not a branch manager's.
 - [x] **Reversals.** Reverse a mistaken collection, deposit, withdrawal or manual ledger entry. Each reversal posts a contra journal entry, requires a stated reason and is written to the audit log. Nothing posted is ever edited or deleted.
 - [ ] **Disbursement reversal.** Reverse a loan disbursed in error, allowed only before any collection on it.
-- [ ] **Day-end / month-end close.**
-  - Lock posted periods, so nothing can be back-dated into a closed day.
-  - Reconcile each branch's cash book against the journal.
-  - Close the fiscal year (carry profit and loss into retained surplus).
+- [x] **Day-end / month-end close.**
+  - A manager counts the branch cash and closes the day. A difference from the books must be explained, and is recorded.
+  - Nothing can be posted on or before a closed date, enforced in the API and by a database trigger. The journal and cash book are append-only at the database level.
+  - Only an admin can reopen a day, and only the latest close, with a reason.
+  - An admin closes a month once every branch is day-closed through its end. Months close in order; a month close is final and stores a snapshot of the trial balance, income statement and branch cash.
+  - The business date follows `BUSINESS_TIMEZONE` (default Asia/Dhaka), not UTC.
+- [ ] **Fiscal year close.** Carry profit and loss into retained surplus.
 - [ ] **Enforce the interest-rate ceiling.** Turn the >24% warning into a hard block, configurable per organization. **(verify** the current MRA circular**)**
 
 ### P1: parity with established MFI systems
@@ -131,7 +134,7 @@ See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for what was already tested (18 findi
 - [ ] Extend the attack suite to every new P0/P1 feature:
   - approve your own loan (maker = checker);
   - reverse a reversal;
-  - post into a closed period;
+  - ~~post into a closed period~~ (done: `tests/period-close.test.ts`);
   - exceed the rate cap through a product edit;
   - write off another branch's loan.
 - [ ] A manual penetration test against **OWASP ASVS Level 2** before go-live.

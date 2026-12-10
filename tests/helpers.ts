@@ -2,6 +2,8 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 
 process.env.DEMO_MODE = 'true';
+// Tests compute dates in UTC; pin the business date to UTC so they agree at any hour.
+process.env.BUSINESS_TIMEZONE = 'UTC';
 process.env.DEMO_PASSWORD = 'test-password-123';
 export const PASSWORD = 'test-password-123';
 
