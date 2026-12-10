@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait a week after a release before proposing it: most malicious releases are caught and pulled by then.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       # One PR for routine minor/patch updates; majors arrive separately so they can be reviewed.
@@ -14,8 +17,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait a week after a release before proposing it: most malicious releases are caught and pulled by then.
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    # Wait a week after a release before proposing it: most malicious releases are caught and pulled by then.
+    cooldown:
+      default-days: 7
