@@ -163,7 +163,7 @@ export const loans = pgTable(
     paidInstallments: integer('paid_installments').notNull().default(0),
     disbursedAt: date('disbursed_at', { mode: 'string' }).notNull(),
     nextDueDate: date('next_due_date', { mode: 'string' }).notNull(),
-    status: text('status').$type<'ACTIVE' | 'OVERDUE' | 'COMPLETED'>().notNull(),
+    status: text('status').$type<'ACTIVE' | 'OVERDUE' | 'COMPLETED' | 'CANCELLED'>().notNull(),
     createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
   },
   (t) => [
@@ -171,6 +171,8 @@ export const loans = pgTable(
     index('loans_scope_idx').on(t.orgId, t.branchId),
     index('loans_member_idx').on(t.memberId),
     check('loans_paid_le_total', sql`${t.paidAmount} <= ${t.totalPayable}`),
+    // A cancelled (reversed) disbursement never had anything repaid on it.
+    check('loans_cancelled_unpaid', sql`${t.status} <> 'CANCELLED' or ${t.paidAmount} = 0`),
   ],
 );
 
@@ -354,7 +356,7 @@ export const reversals = pgTable(
     id: text('id').primaryKey(),
     orgId: text('org_id').notNull().references(() => organizations.id),
     branchId: text('branch_id').notNull().references(() => branches.id),
-    kind: text('kind').$type<'LOAN_COLLECTION' | 'SAVINGS' | 'LEDGER_ENTRY'>().notNull(),
+    kind: text('kind').$type<'LOAN_COLLECTION' | 'SAVINGS' | 'LEDGER_ENTRY' | 'LOAN_DISBURSEMENT'>().notNull(),
     /** Receipt or voucher number of what was reversed. */
     originalReference: text('original_reference').notNull(),
     /** REV-xxxxx: the reference of the reversal's own cash-book and journal rows. */

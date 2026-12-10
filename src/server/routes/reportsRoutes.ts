@@ -6,6 +6,7 @@ import { ah, scopeWhere } from '../db/util.ts';
 import { balanceSheet, incomeStatement, trialBalance } from '../accounting.ts';
 import { addDays, daysBetween, PAR_BUCKETS, parBucketFor } from '../finance.ts';
 import { requirePermission, isValidIsoDate, todayIso } from '../security.ts';
+import { notCancelled, openLoan } from '../db/repo.ts';
 
 function dateParam(v: unknown, fallback: string): string | null {
   if (v === undefined || v === '') return fallback;
@@ -36,7 +37,7 @@ export function createReportsRouter() {
         })
         .from(loans)
         .innerJoin(members, eq(loans.memberId, members.id))
-        .where(and(scopeWhere(user, loans), gt(sql`${loans.totalPayable} - ${loans.paidAmount}`, 0)));
+        .where(and(scopeWhere(user, loans), openLoan(), gt(sql`${loans.totalPayable} - ${loans.paidAmount}`, 0)));
 
       const arrearsRows = open.length
         ? await db
@@ -154,25 +155,25 @@ export function createReportsRouter() {
           newMembers: sql<number>`count(*) filter (where ${members.joinedAt} between ${from} and ${to})::int`,
         }).from(members).where(inArray(members.branchId, ids)).groupBy(members.branchId),
         db.select({ b: loans.branchId, v: sql<number>`count(distinct ${loans.memberId})::int` })
-          .from(loans).where(and(inArray(loans.branchId, ids), ne(loans.status, 'COMPLETED'))).groupBy(loans.branchId),
+          .from(loans).where(and(inArray(loans.branchId, ids), openLoan())).groupBy(loans.branchId),
         db.select({ b: loans.branchId, count: sql<number>`count(*)::int`, amount: sql<number>`coalesce(sum(${loans.principalAmount}),0)::int` })
-          .from(loans).where(and(inArray(loans.branchId, ids), between(loans.disbursedAt, from, to))).groupBy(loans.branchId),
+          .from(loans).where(and(inArray(loans.branchId, ids), notCancelled(), between(loans.disbursedAt, from, to))).groupBy(loans.branchId),
         db.select({
           b: loans.branchId, due: sql<number>`coalesce(sum(${dueAmt}),0)::int`,
           onTime: sql<number>`coalesce(sum(${dueAmt}) filter (where ${loanInstallments.paidAt} is not null and ${loanInstallments.paidAt} <= ${loanInstallments.dueDate}),0)::int`,
         }).from(loanInstallments).innerJoin(loans, eq(loanInstallments.loanId, loans.id))
-          .where(and(inArray(loans.branchId, ids), between(loanInstallments.dueDate, from, to))).groupBy(loans.branchId),
+          .where(and(inArray(loans.branchId, ids), notCancelled(), between(loanInstallments.dueDate, from, to))).groupBy(loans.branchId),
         db.select({
           b: loans.branchId, due: sql<number>`coalesce(sum(${dueAmt}),0)::int`,
           paid: sql<number>`coalesce(sum(${loanInstallments.principalPaid} + ${loanInstallments.serviceChargePaid}),0)::int`,
           // nosemgrep: javascript.express.security.injection.raw-html-format.raw-html-format -- SQL comparison in a parameterised Drizzle sql template, not HTML
           arrears: sql<number>`coalesce(sum(${owed}) filter (where ${loanInstallments.dueDate} < ${to}),0)::int`,
         }).from(loanInstallments).innerJoin(loans, eq(loanInstallments.loanId, loans.id))
-          .where(and(inArray(loans.branchId, ids), lte(loanInstallments.dueDate, to))).groupBy(loans.branchId),
+          .where(and(inArray(loans.branchId, ids), notCancelled(), lte(loanInstallments.dueDate, to))).groupBy(loans.branchId),
         db.select({ b: loans.branchId, principal: sql<number>`coalesce(sum(${loans.principalAmount} - ${loans.principalPaid}),0)::int` })
-          .from(loans).where(and(inArray(loans.branchId, ids), ne(loans.status, 'COMPLETED'))).groupBy(loans.branchId),
+          .from(loans).where(and(inArray(loans.branchId, ids), openLoan())).groupBy(loans.branchId),
         db.select({ b: loans.branchId, principal: sql<number>`coalesce(sum(${loans.principalAmount} - ${loans.principalPaid}),0)::int` })
-          .from(loans).where(and(inArray(loans.branchId, ids), ne(loans.status, 'COMPLETED'), lt(loans.nextDueDate, addDays(to, -30)))).groupBy(loans.branchId),
+          .from(loans).where(and(inArray(loans.branchId, ids), openLoan(), lt(loans.nextDueDate, addDays(to, -30)))).groupBy(loans.branchId),
         db.select({ b: members.branchId, v: sql<number>`coalesce(sum(${members.savingsBalance}),0)::int` })
           .from(members).where(inArray(members.branchId, ids)).groupBy(members.branchId),
         db.select({

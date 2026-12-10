@@ -14,6 +14,7 @@ import type { AuthUser, ReversalKind, ReversalPreview } from '../../shared/types
 type CollectionRow = typeof installmentCollections.$inferSelect;
 type SavingsRow = typeof savingsTransactions.$inferSelect;
 type LedgerRow = typeof ledgerEntries.$inferSelect;
+type LoanRow = typeof loans.$inferSelect;
 
 interface Target {
   kind: ReversalKind;
@@ -29,6 +30,8 @@ interface Target {
   cashRows: LedgerRow[];
   collection?: CollectionRow;
   savings?: SavingsRow;
+  /** Set for a loan disbursement. */
+  disbursedLoan?: LoanRow;
 }
 
 /**
@@ -73,7 +76,15 @@ async function findTarget(tx: Tx, user: AuthUser, referenceNo: string): Promise<
   }
   const categories = new Set(cashRows.map((r) => r.category));
   if (categories.has('LOAN_DISBURSEMENT')) {
-    throw new HttpError(400, 'Loan disbursements cannot be reversed here.');
+    const [loan] = await tx.select().from(loans).where(and(eq(loans.orgId, user.orgId), eq(loans.loanCode, referenceNo)));
+    if (!loan || categories.size !== 1 || cashRows.some((r) => r.loanId !== loan.id)) {
+      throw new HttpError(409, 'This disbursement has no matching loan record and cannot be reversed automatically.');
+    }
+    const first = cashRows[0];
+    return {
+      kind: 'LOAN_DISBURSEMENT', referenceNo, branchId: loan.branchId, date: loan.disbursedAt, amount: cashRows.reduce((s, r) => s + r.amount, 0),
+      memberId: loan.memberId, loanId: loan.id, recordedById: first.recordedById, recordedBy: first.recordedBy, cashRows, disbursedLoan: loan,
+    };
   }
   if ([...categories].some((c) => c !== 'OPERATING_EXPENSE' && c !== 'OTHER_INCOME')) {
     throw new HttpError(409, 'This entry has no matching receipt record and cannot be reversed automatically.');
@@ -112,6 +123,16 @@ async function blockersFor(tx: Tx, user: AuthUser, t: Target): Promise<string[]>
     const latest = await latestOpenCollection(tx, user.orgId, t.collection.loanId);
     if (!done && latest && latest.id !== t.collection.id) {
       blockers.push(`Only the latest collection on this loan can be reversed. Reverse ${latest.receiptNo} first.`);
+    }
+  }
+  if (t.disbursedLoan && !done) {
+    // Only a loan nothing has been repaid on can be cancelled; reversed collections count as never made.
+    const open = await latestOpenCollection(tx, user.orgId, t.disbursedLoan.id);
+    if (open || t.disbursedLoan.paidAmount !== 0) {
+      blockers.push(`Repayments have been collected on this loan${open ? ` (latest ${open.receiptNo})` : ''}. Reverse every collection first, newest first.`);
+    }
+    if (t.amount !== t.disbursedLoan.principalAmount) {
+      blockers.push('The cash book does not match the loan principal, so it cannot be reversed automatically. Contact an administrator.');
     }
   }
   if (t.savings?.type === 'DEPOSIT') {
@@ -212,6 +233,17 @@ export async function reverseEntry(tx: Tx, req: express.Request, user: AuthUser,
     });
   }
 
+  if (t.disbursedLoan) {
+    // The loan stays on record, cancelled: it drops out of the portfolio, PAR, collection sheets and reminders.
+    const [loan] = await tx
+      .update(loans)
+      .set({ status: 'CANCELLED' })
+      .where(and(eq(loans.id, t.disbursedLoan.id), eq(loans.paidAmount, 0)))
+      .returning();
+    if (!loan) throw new HttpError(409, 'Repayments have been collected on this loan. Reverse them first.');
+    outstandingAfter = 0;
+  }
+
   // Cash book: the same categories with negative amounts, so every total nets to zero.
   await assertPeriodOpen(tx, user.orgId, t.branchId, today);
   await tx.insert(ledgerEntries).values(
@@ -228,7 +260,9 @@ export async function reverseEntry(tx: Tx, req: express.Request, user: AuthUser,
     sourceType: 'reversal', sourceId: reversalId, createdBy: user.id, lines: mirror,
   });
 
-  if (t.memberId && t.kind !== 'LEDGER_ENTRY') {
+  if (t.memberId && t.kind === 'LOAN_DISBURSEMENT') {
+    await notifyMember(tx, t.memberId, 'RECEIPT', (org) => smsTemplates.loanCancelled({ org, amount: t.amount, loanCode: referenceNo, reversalNo: reversalReference }));
+  } else if (t.memberId && t.kind !== 'LEDGER_ENTRY') {
     await notifyMember(tx, t.memberId, 'RECEIPT', (org) => smsTemplates.reversal({ org, amount: t.amount, receiptNo: referenceNo, reversalNo: reversalReference }));
   }
   await audit(req, 'txn.reverse', 'reversal', reversalId, {

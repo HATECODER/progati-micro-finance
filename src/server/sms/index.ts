@@ -6,6 +6,7 @@ import { makeId } from '../db/util.ts';
 import { addDays } from '../finance.ts';
 import { log } from '../logger.ts';
 import { todayIso } from '../security.ts';
+import { openLoan } from '../db/repo.ts';
 
 // ---------- Phone numbers ----------
 
@@ -29,6 +30,8 @@ export const smsTemplates = {
     `${p.org}: সঞ্চয় ${p.type === 'DEPOSIT' ? 'জমা' : 'উত্তোলন'} ${tk(p.amount)}। রশিদ ${p.receiptNo}। বর্তমান সঞ্চয় ${tk(p.balance)}।`,
   reversal: (p: { org: string; amount: number; receiptNo: string; reversalNo: string }) =>
     `${p.org}: আপনার ${tk(p.amount)} লেনদেন (রশিদ ${p.receiptNo}) বাতিল করা হয়েছে (${p.reversalNo})। প্রশ্ন থাকলে শাখায় যোগাযোগ করুন।`,
+  loanCancelled: (p: { org: string; amount: number; loanCode: string; reversalNo: string }) =>
+    `${p.org}: আপনার ${tk(p.amount)} ঋণ (${p.loanCode}) বাতিল করা হয়েছে (${p.reversalNo})। এই ঋণের কোনো কিস্তি দিতে হবে না। প্রশ্ন থাকলে শাখায় যোগাযোগ করুন।`,
   reminder: (p: { org: string; amount: number; dueDate: string; loanCode: string }) =>
     `${p.org}: আগামীকাল (${p.dueDate}) ঋণ ${p.loanCode}-এর কিস্তি ${tk(p.amount)} পরিশোধের তারিখ।`,
   overdue: (p: { org: string; amount: number; loanCode: string }) =>
@@ -208,7 +211,7 @@ export async function queueRepaymentReminders(today = todayIso()): Promise<numbe
     .where(
       and(
         eq(loanInstallments.dueDate, tomorrow),
-        ne(loans.status, 'COMPLETED'),
+        openLoan(),
         sql`${loanInstallments.principalPaid} + ${loanInstallments.serviceChargePaid} < ${loanInstallments.principalDue} + ${loanInstallments.serviceChargeDue}`,
       ),
     );

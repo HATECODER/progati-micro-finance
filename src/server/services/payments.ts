@@ -9,6 +9,7 @@ import { allocatePayment, deriveLoanState, type ScheduleRow } from '../loans/sch
 import { notifyMember, smsTemplates } from '../sms/index.ts';
 import { can, todayIso } from '../security.ts';
 import type { AuthUser } from '../../shared/types.ts';
+import { openLoan } from '../db/repo.ts';
 
 /**
  * Collect a loan repayment inside the caller's transaction: locks the loan and its schedule,
@@ -19,6 +20,7 @@ export async function collectPayment(tx: Tx, req: express.Request, user: AuthUse
   const [loan] = await tx.select().from(loans).where(and(eq(loans.id, loanId), scopeWhere(user, loans))).for('update');
   if (!loan) throw new HttpError(404, 'Loan not found');
   const outstanding = loan.totalPayable - loan.paidAmount;
+  if (loan.status === 'CANCELLED') throw new HttpError(409, `Loan ${loan.loanCode} was cancelled (its disbursement was reversed).`);
   if (loan.status === 'COMPLETED' || outstanding <= 0) throw new HttpError(400, `Loan ${loan.loanCode} is already fully repaid`);
   if (amount > outstanding) throw new HttpError(400, `Amount exceeds outstanding balance of ${loan.loanCode} (${outstanding}).`);
 
@@ -91,7 +93,7 @@ export async function postSavings(tx: Tx, req: express.Request, user: AuthUser, 
     const [{ v: outstanding }] = await tx
       .select({ v: sql<number>`coalesce(sum(${loans.totalPayable} - ${loans.paidAmount}), 0)::int` })
       .from(loans)
-      .where(and(eq(loans.memberId, member.id), ne(loans.status, 'COMPLETED')));
+      .where(and(eq(loans.memberId, member.id), openLoan()));
     const lien = Math.ceil((Number(outstanding) * (org?.savingsLienRate ?? 0)) / 100);
     const available = Math.max(0, member.savingsBalance - lien);
     if (amount > available) {

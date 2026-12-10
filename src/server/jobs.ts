@@ -6,6 +6,7 @@ import { sweepIdempotencyKeys } from './middleware/idempotency.ts';
 import { log } from './logger.ts';
 import { processSmsOutbox, queueRepaymentReminders } from './sms/index.ts';
 import { todayIso } from './security.ts';
+import { openLoan } from './db/repo.ts';
 
 /**
  * Re-classify open loans as OVERDUE / ACTIVE for today's date. `next_due_date` always holds the
@@ -16,7 +17,7 @@ export async function refreshOverdueStatuses(today = todayIso()): Promise<number
   const changed = await getDb()
     .update(loans)
     .set({ status: sql`${target}` as unknown as 'ACTIVE' })
-    .where(and(ne(loans.status, 'COMPLETED'), sql`${loans.status} <> ${target}`))
+    .where(and(openLoan(), sql`${loans.status} <> ${target}`))
     .returning({ id: loans.id });
   return changed.length;
 }

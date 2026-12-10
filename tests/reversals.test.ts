@@ -166,12 +166,102 @@ describe('reversing savings and ledger entries', () => {
     await assertBooksBalance();
   });
 
-  test('loan disbursements and reversals themselves cannot be reversed', async () => {
-    const loan = await newLoan(await newMember());
-    assert.equal((await reverse(loan.loanCode, admin)).status, 400);
-    const d = await post('/api/savings/transaction', { memberId: loan.memberId, type: 'DEPOSIT', amount: 100 }, field);
+  test('reversals themselves cannot be reversed', async () => {
+    const memberId = await newMember();
+    const d = await post('/api/savings/transaction', { memberId, type: 'DEPOSIT', amount: 100 }, field);
     const r = await reverse(d.data.transaction.receiptNo);
     assert.equal((await reverse(r.data.reversal.reversalReference, admin)).status, 400);
+  });
+});
+
+describe('reversing a loan disbursement', () => {
+  const loanById = async (id: string) => (await api.call('/api/loans', { token: admin })).data.loans.find((l: any) => l.id === id);
+  const memberById = async (id: string) => (await api.call('/api/members', { token: admin })).data.members.find((m: any) => m.id === id);
+  const kpis = async () => (await api.call('/api/dashboard', { token: admin })).data.kpis;
+
+  test('cancels a loan nothing was repaid on: cash, portfolio and member totals return to before', async () => {
+    const memberId = await newMember();
+    const cash0 = await cashBalance();
+    const k0 = await kpis();
+    const loan = await newLoan(memberId); // disbursed by the admin
+    assert.equal(await cashBalance(), cash0 - 10000);
+    assert.equal((await memberById(memberId)).totalOutstanding, 11200);
+
+    const p = await api.call(`/api/reversals/preview?referenceNo=${loan.loanCode}`, { token: manager });
+    assert.equal(p.status, 200, JSON.stringify(p.data));
+    assert.equal(p.data.preview.kind, 'LOAN_DISBURSEMENT');
+    assert.deepEqual(p.data.preview.blockers, []);
+
+    const r = await reverse(loan.loanCode, manager, 'Disbursed to the wrong member');
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.reversal.kind, 'LOAN_DISBURSEMENT');
+    assert.equal(r.data.reversal.amount, 10000);
+    assert.equal(r.data.outstandingAfter, 0);
+
+    const after = await loanById(loan.id);
+    assert.equal(after.status, 'CANCELLED');
+    assert.equal(after.outstandingAmount, 0);
+    assert.equal(await cashBalance(), cash0);
+    const m = await memberById(memberId);
+    assert.equal(m.totalOutstanding, 0);
+    assert.equal(m.activeLoanCount, 0);
+    const k1 = await kpis();
+    assert.equal(k1.totalOutstanding, k0.totalOutstanding);
+    assert.equal(k1.activeLoans, k0.activeLoans);
+    assert.equal(k1.totalDisbursed, k0.totalDisbursed);
+    const par = (await api.call('/api/reports/par', { token: admin })).data;
+    assert.ok(!par.loans.some((l: any) => l.id === loan.id));
+
+    // A cancelled loan takes no payments, and stays cancelled.
+    const c = await post(`/api/loans/${loan.id}/collect`, { amount: 1120 }, field);
+    assert.equal(c.status, 409, JSON.stringify(c.data));
+    assert.equal((await reverse(loan.loanCode, admin)).status, 409, 'twice');
+    const { refreshOverdueStatuses } = await import('../src/server/jobs.ts');
+    await refreshOverdueStatuses('2099-01-01');
+    assert.equal((await loanById(loan.id)).status, 'CANCELLED', 'the overdue job leaves it alone');
+    const sheet = await api.call('/api/collection-sheet?samityId=sam-1', { token: field });
+    assert.equal(sheet.status, 200, JSON.stringify(sheet.data));
+    assert.ok(JSON.stringify(sheet.data).includes('loanCode'), 'the sheet lists other loans');
+    assert.ok(!JSON.stringify(sheet.data).includes(loan.loanCode), 'not on the collection sheet');
+    await assertBooksBalance();
+  });
+
+  test('blocked while any collection stands; allowed once the collections are reversed', async () => {
+    const loan = await newLoan(await newMember());
+    const c1 = await collect(loan.id, 1120);
+    const c2 = await collect(loan.id, 500);
+    const blocked = await reverse(loan.loanCode, manager);
+    assert.equal(blocked.status, 409);
+    assert.match(blocked.data.error, new RegExp(`Repayments have been collected.*${c2.collection.receiptNo}`));
+
+    assert.equal((await reverse(c2.collection.receiptNo)).status, 201);
+    assert.equal((await reverse(loan.loanCode, manager)).status, 409, 'one collection still stands');
+    assert.equal((await reverse(c1.collection.receiptNo)).status, 201);
+    const r = await reverse(loan.loanCode, manager);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal((await loanById(loan.id)).status, 'CANCELLED');
+    await assertBooksBalance();
+  });
+
+  test('maker-checker and roles: the disburser, field officers and accountants cannot cancel', async () => {
+    const loan = await newLoan(await newMember());
+    const own = await reverse(loan.loanCode, admin);
+    assert.equal(own.status, 403);
+    assert.equal((await reverse(loan.loanCode, field)).status, 403);
+    assert.equal((await reverse(loan.loanCode, accountant)).status, 403);
+    assert.equal((await reverse(loan.loanCode, otherOrg)).status, 404);
+    assert.equal((await loanById(loan.id)).status, 'ACTIVE');
+  });
+
+  test('the database refuses a repayment on a cancelled loan', async () => {
+    const loan = await newLoan(await newMember());
+    assert.equal((await reverse(loan.loanCode, manager)).status, 201);
+    const { getDb } = await import('../src/server/db/client.ts');
+    const { sql } = await import('drizzle-orm');
+    await assert.rejects(
+      getDb().execute(sql`update loans set paid_amount = 100 where id = ${loan.id}`),
+      (e: any) => /loans_cancelled_unpaid/.test(String(e?.cause?.message ?? e?.message) + String(e?.cause?.constraint ?? '')),
+    );
   });
 });
 

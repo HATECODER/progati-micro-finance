@@ -10,6 +10,7 @@ import { requireIdempotency } from '../middleware/idempotency.ts';
 import { collectPayment, postSavings } from '../services/payments.ts';
 import { audit } from '../audit.ts';
 import { can, inScope, isValidIsoDate, requirePermission, todayIso } from '../security.ts';
+import { openLoan } from '../db/repo.ts';
 
 const submitSchema = z.object({
   samityId: z.string().min(1).max(64),
@@ -57,7 +58,7 @@ export function createFieldRouter() {
               outstanding: sql<number>`(${loans.totalPayable} - ${loans.paidAmount})::int`,
             })
             .from(loans)
-            .where(and(inArray(loans.memberId, memberIds), ne(loans.status, 'COMPLETED')))
+            .where(and(inArray(loans.memberId, memberIds), openLoan()))
         : [];
       const owedExpr = sql<number>`coalesce(sum(${loanInstallments.principalDue} + ${loanInstallments.serviceChargeDue} - ${loanInstallments.principalPaid} - ${loanInstallments.serviceChargePaid}), 0)::int`;
       const dueRows = loanRows.length

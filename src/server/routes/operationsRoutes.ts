@@ -197,7 +197,7 @@ export function createOperationsRouter() {
       const user = req.authUser!;
       const { status, samityId, memberId, search } = req.query;
       const conds: (SQL | undefined)[] = [scopeWhere(user, loans)];
-      if (typeof status === 'string' && ['ACTIVE', 'OVERDUE', 'COMPLETED'].includes(status)) conds.push(eq(loans.status, status as 'ACTIVE'));
+      if (typeof status === 'string' && ['ACTIVE', 'OVERDUE', 'COMPLETED', 'CANCELLED'].includes(status)) conds.push(eq(loans.status, status as 'ACTIVE'));
       if (typeof samityId === 'string' && samityId && samityId !== 'ALL') conds.push(eq(loans.samityId, samityId));
       if (typeof memberId === 'string' && memberId) conds.push(eq(loans.memberId, memberId));
       if (typeof search === 'string' && search.trim()) {

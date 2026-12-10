@@ -3,7 +3,7 @@ import { and, desc, eq, gte, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/client.ts';
 import { branches, ledgerEntries, loans, members, samities, savingsTransactions } from '../db/schema.ts';
-import { findMember } from '../db/repo.ts';
+import { findMember, notCancelled } from '../db/repo.ts';
 import { ah, nextCode, scopeWhere } from '../db/util.ts';
 import { directionOf, recordCashMovements } from '../accounting.ts';
 import { audit } from '../audit.ts';
@@ -59,7 +59,7 @@ export function createFinanceAndPlatformRouter() {
 
       const [l] = await db
         .select({
-          active: sql<number>`count(*) filter (where ${loans.status} <> 'COMPLETED')::int`,
+          active: sql<number>`count(*) filter (where ${loans.status} in ('ACTIVE', 'OVERDUE'))::int`,
           overdue: sql<number>`count(*) filter (where ${loans.status} = 'OVERDUE')::int`,
           disbursed: sql<number>`coalesce(sum(${loans.principalAmount}), 0)::int`,
           outstanding: sql<number>`coalesce(sum(${loans.totalPayable} - ${loans.paidAmount}), 0)::int`,
@@ -68,7 +68,7 @@ export function createFinanceAndPlatformRouter() {
           paid: sql<number>`coalesce(sum(${loans.paidAmount}), 0)::int`,
         })
         .from(loans)
-        .where(scopeWhere(user, loans));
+        .where(and(scopeWhere(user, loans), notCancelled()));
 
       const [c] = await db
         .select({ v: sql<number>`coalesce(sum(${ledgerEntries.amount}), 0)::int` })
@@ -98,7 +98,7 @@ export function createFinanceAndPlatformRouter() {
           overdue: sql<number>`count(*) filter (where ${loans.status} = 'OVERDUE')::int`,
         })
         .from(loans)
-        .where(scopeWhere(user, loans))
+        .where(and(scopeWhere(user, loans), notCancelled()))
         .groupBy(loans.samityId);
       const mb = new Map(memberBySamity.map((r) => [r.samityId, r]));
       const lb = new Map(loanBySamity.map((r) => [r.samityId, r]));

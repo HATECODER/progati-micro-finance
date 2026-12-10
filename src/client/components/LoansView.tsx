@@ -218,7 +218,7 @@ export function LoansView({
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {(['ALL', 'ACTIVE', 'OVERDUE', 'COMPLETED'] as const).map((status) => (
+            {(['ALL', 'ACTIVE', 'OVERDUE', 'COMPLETED', 'CANCELLED'] as const).map((status) => (
               <button
                 key={status}
                 type="button"
@@ -237,7 +237,9 @@ export function LoansView({
                     ? t.active
                     : status === 'OVERDUE'
                       ? t.overdue
-                      : t.completed}
+                      : status === 'CANCELLED'
+                        ? lang === 'bn' ? 'বাতিল' : 'Cancelled'
+                        : t.completed}
               </button>
             ))}
           </div>
@@ -285,7 +287,7 @@ export function LoansView({
                           className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
                             loan.status === 'OVERDUE'
                               ? 'bg-[#FDECE8] text-[#B93815]'
-                              : loan.status === 'COMPLETED'
+                              : loan.status === 'COMPLETED' || loan.status === 'CANCELLED'
                                 ? 'bg-[#EEF1ED] text-[#5B6862]'
                                 : 'bg-[#EAF4F0] text-[#0F5E48]'
                           }`}
@@ -294,7 +296,9 @@ export function LoansView({
                             ? t.overdue
                             : loan.status === 'COMPLETED'
                               ? t.completed
-                              : t.active}
+                              : loan.status === 'CANCELLED'
+                                ? lang === 'bn' ? 'বাতিল' : 'Cancelled'
+                                : t.active}
                         </span>
                       </div>
                       <p className="mt-0.5 font-medium text-[#18221E]">
@@ -326,7 +330,7 @@ export function LoansView({
                       {formatBDT(loan.outstandingAmount, lang)}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-[#5B6862]">
-                      {loan.status === 'COMPLETED' ? '—' : formatDate(loan.nextDueDate, lang)}
+                      {loan.status === 'COMPLETED' || loan.status === 'CANCELLED' ? '—' : formatDate(loan.nextDueDate, lang)}
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
@@ -339,7 +343,7 @@ export function LoansView({
                       >
                         <CalendarDays className="h-3.5 w-3.5" />
                       </button>
-                      {loan.status !== 'COMPLETED' ? (
+                      {loan.status === 'ACTIVE' || loan.status === 'OVERDUE' ? (
                         <button
                           type="button"
                           onClick={() => {

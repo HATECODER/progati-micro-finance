@@ -8,6 +8,7 @@ const KIND_LABEL = {
   LOAN_COLLECTION: { bn: 'কিস্তি আদায়', en: 'Loan collection' },
   SAVINGS: { bn: 'সঞ্চয় লেনদেন', en: 'Savings transaction' },
   LEDGER_ENTRY: { bn: 'আয়/ব্যয় এন্ট্রি', en: 'Income / expense entry' },
+  LOAN_DISBURSEMENT: { bn: 'ঋণ বিতরণ', en: 'Loan disbursement' },
 } as const;
 
 interface ReversalModalProps {
@@ -97,6 +98,13 @@ export function ReversalModal({ referenceNo, lang, onClose, onDone, onNotify }: 
               </div>
             ) : (
               <>
+                {preview.kind === 'LOAN_DISBURSEMENT' && (
+                  <p className="rounded-lg bg-[#FFF4E0] p-2 text-xs text-[#8A5A00]">
+                    {bn
+                      ? 'ঋণটি বাতিল হিসেবে চিহ্নিত হবে এবং পোর্টফোলিও, কিস্তি তালিকা ও রিমাইন্ডার থেকে বাদ যাবে। সদস্যের কাছ থেকে পুরো টাকা নগদে ফেরত নিন।'
+                      : 'The loan is marked cancelled and leaves the portfolio, collection sheets and reminders. Take the full amount back from the member in cash.'}
+                  </p>
+                )}
                 <p className="text-xs text-[#5B6862]">
                   {bn
                     ? 'মূল এন্ট্রি মুছে ফেলা হবে না। আজকের তারিখে বিপরীত (ঋণাত্মক) এন্ট্রি পোস্ট হবে, এবং সদস্যকে SMS-এ জানানো হবে।'

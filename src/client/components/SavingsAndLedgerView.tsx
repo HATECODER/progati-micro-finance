@@ -449,7 +449,7 @@ export function LedgerView({ canReverse, entries, totals, branches, lang, onRefr
                 const signed = (entry.direction === 'INFLOW' ? 1 : -1) * entry.amount;
                 // One "Reverse" per reference (a collection has a principal row and a service-charge row).
                 const firstOfRef = filtered.findIndex((e) => e.referenceNo === entry.referenceNo) === idx;
-                const reversible = !entry.reversedBy && !entry.reversalOf && entry.category !== 'LOAN_DISBURSEMENT' && firstOfRef;
+                const reversible = !entry.reversedBy && !entry.reversalOf && firstOfRef;
                 return (
                 <tr key={entry.id} className={`hover:bg-[#FAFBF9] ${entry.reversedBy ? 'text-[#8A948F]' : ''}`}>
                   <td className="px-4 py-3.5">

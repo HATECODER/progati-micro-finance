@@ -1,0 +1,1 @@
+ALTER TABLE "loans" ADD CONSTRAINT "loans_cancelled_unpaid" CHECK ("loans"."status" <> 'CANCELLED' or "loans"."paid_amount" = 0);

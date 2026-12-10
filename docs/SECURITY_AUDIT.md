@@ -45,7 +45,7 @@ Also added:
 | Apply for a loan | ✓ | ✓ | ✓ | |
 | Approve / reject a loan application (not one's own) | ✓ | ✓ | | |
 | Disburse an approved loan | ✓ | ✓ | | |
-| Reverse a collection, savings transaction or ledger entry (not one's own) | ✓ | ✓ | | |
+| Reverse a collection, savings transaction, ledger entry or loan disbursement (not one's own) | ✓ | ✓ | | |
 | View the reversals list | ✓ | ✓ | | ✓ |
 | Close a day (cash count) | ✓ | own branch | | |
 | Reopen the latest day close | ✓ | | | |
@@ -85,12 +85,13 @@ Also added:
 - **Receipts** are looked up within the user's org and branch scope; other receipt numbers return 404.
 - **APR disclosure:** flat-rate products are converted to an effective annual rate (IRR). Disbursement above 24% is **warned but not blocked**. Decide whether to enforce this once the applicable MRA ceiling is confirmed.
 
-**Reversals** (`src/server/services/reversals.ts`, `tests/reversals.test.ts`, 19 tests, plus a randomised schedule test):
+**Reversals** (`src/server/services/reversals.ts`, `tests/reversals.test.ts`, 23 tests, plus a randomised schedule test):
 - **Nothing is edited or deleted.** A reversal writes rows with negative amounts and the same category to the cash book and to the collection or savings table, plus a journal entry that mirrors the original. Every report and total nets to zero without special cases. The reversal is dated the day it is made, never back-dated.
 - **Loan collections.** Only the latest unreversed collection on a loan can be reversed. The schedule is restored by exactly inverting the payment allocation, and the server refuses unless the principal and service charge it takes back equal what the receipt posted. A randomised test of 300 loans checks that undoing payments newest first restores every earlier state.
 - **Savings.** A deposit can't be reversed once the member's savings have fallen below it.
+- **Loan disbursements.** Reversed by the loan code, only while no collection on the loan stands (reverse those first, newest first). The loan is kept and marked CANCELLED; a database check makes a cancelled loan with any repayment impossible. Cancelled loans are left out of the outstanding portfolio, dashboard, PAR and MIS reports, collection sheets, SMS reminders, the overdue job and the savings lien, and they take no payments. The member gets an SMS saying the loan was cancelled.
 - **Who can reverse.** Only branch managers and admins, and nobody can reverse an entry they recorded. A database check constraint enforces this too. A reason is required.
-- **Once only.** Each reference can be reversed once, enforced by a unique index, and two simultaneous attempts produce exactly one reversal. A reversal can't itself be reversed. Loan disbursements can't be reversed through this path.
+- **Once only.** Each reference can be reversed once, enforced by a unique index, and two simultaneous attempts produce exactly one reversal. A reversal can't itself be reversed.
 - **Visible.** The member gets an SMS. A reprinted receipt is marked CANCELLED, with the reversal number and reason. The cash book and savings lists link each reversal and its original. Every reversal is audited and listed at `GET /api/reversals`.
 - **Scope.** Other organizations and branches get 404, and reference numbers are validated before any lookup.
 
@@ -154,6 +155,6 @@ At the end it also checks every receipt, SMS receipt and skip counts, reminder d
 ```bash
 npm install
 npm run lint        # tsc --noEmit
-npm test            # 174 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, 8-week pilot
+npm test            # 178 tests: security, finance, schedule, accounting, persistence, phase 3, attack pass, users, loan applications, reversals, period close, 8-week pilot
 npm audit --omit=dev
 ```

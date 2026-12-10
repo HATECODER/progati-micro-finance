@@ -36,9 +36,14 @@ export function toStaffUser(u: UserRow, manageable: boolean): StaffUser {
   };
 }
 
+/** Loans still being repaid: neither completed nor cancelled. */
+export const openLoan = () => inArray(loans.status, ['ACTIVE', 'OVERDUE']);
+/** Every real loan, i.e. all but those whose disbursement was reversed. */
+export const notCancelled = () => ne(loans.status, 'CANCELLED');
+
 export function toLoan(l: LoanRow): Loan {
   const { createdSeq: _s, principalPaid: _p, serviceChargePaid: _c, interestMethod: _m, ...rest } = l;
-  return { ...rest, outstandingAmount: l.totalPayable - l.paidAmount };
+  return { ...rest, outstandingAmount: l.status === 'CANCELLED' ? 0 : l.totalPayable - l.paidAmount };
 }
 
 /** Attach each member's active-loan count and outstanding balance (computed, never stored). */
@@ -51,7 +56,7 @@ export async function withLoanStats(ex: Executor, rows: MemberRow[]): Promise<Me
       totalOutstanding: sql<number>`coalesce(sum(${loans.totalPayable} - ${loans.paidAmount}), 0)::int`,
     })
     .from(loans)
-    .where(and(inArray(loans.memberId, rows.map((m) => m.id)), ne(loans.status, 'COMPLETED')))
+    .where(and(inArray(loans.memberId, rows.map((m) => m.id)), openLoan()))
     .groupBy(loans.memberId);
   const byId = new Map(stats.map((s) => [s.memberId, s]));
   return rows.map(({ createdSeq: _s, ...m }) => ({

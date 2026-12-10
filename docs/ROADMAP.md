@@ -41,7 +41,7 @@ The core ledger and the collection flow match Fineract's level. The gaps are in 
   - disbursement happens as a separate step, and is the only one that moves money.
 - [ ] **Approval limits.** Loans above an amount set by the organization need an admin's approval, not a branch manager's.
 - [x] **Reversals.** Reverse a mistaken collection, deposit, withdrawal or manual ledger entry. Each reversal posts a contra journal entry, requires a stated reason and is written to the audit log. Nothing posted is ever edited or deleted.
-- [ ] **Disbursement reversal.** Reverse a loan disbursed in error, allowed only before any collection on it.
+- [x] **Disbursement reversal.** Reverse a loan disbursed in error, allowed only while no collection on it stands. The loan is kept, marked CANCELLED, and drops out of the portfolio, PAR, collection sheets, reminders and the savings lien.
 - [x] **Day-end / month-end close.**
   - A manager counts the branch cash and closes the day. A difference from the books must be explained, and is recorded.
   - Nothing can be posted on or before a closed date, enforced in the API and by a database trigger. The journal and cash book are append-only at the database level.

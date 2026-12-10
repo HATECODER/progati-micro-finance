@@ -88,7 +88,8 @@ export interface Member {
   totalOutstanding: number;
 }
 
-export type LoanStatus = 'ACTIVE' | 'OVERDUE' | 'COMPLETED';
+/** CANCELLED: the disbursement was reversed before anything was repaid. */
+export type LoanStatus = 'ACTIVE' | 'OVERDUE' | 'COMPLETED' | 'CANCELLED';
 export type InstallmentFrequency = 'WEEKLY' | 'MONTHLY';
 
 export interface Loan {
@@ -251,7 +252,7 @@ export interface MonthClosePreview {
   snapshot: MonthCloseSnapshot;
 }
 
-export type ReversalKind = 'LOAN_COLLECTION' | 'SAVINGS' | 'LEDGER_ENTRY';
+export type ReversalKind = 'LOAN_COLLECTION' | 'SAVINGS' | 'LEDGER_ENTRY' | 'LOAN_DISBURSEMENT';
 
 /** A posted reversal (the original entry stays; negative rows cancel it). */
 export interface Reversal {
