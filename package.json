@@ -33,7 +33,7 @@
     "autoprefixer": "^10.4.21",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.0",
-    "lucide-react": "^0.546.0",
+    "lucide-react": "^1.87.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "tailwindcss": "^4.3.3",
