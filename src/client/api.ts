@@ -14,6 +14,7 @@ import type {
   LoanApplication,
   LoanApplicationStatus,
   Member,
+  MemberPassbook,
   BalanceSheetReport,
   IncomeStatementReport,
   LoanSchedule,
@@ -437,6 +438,7 @@ export const api = {
     return request<MisReport>(`/api/reports/mis${qs ? `?${qs}` : ''}`);
   },
   getSmsOutbox: (limit = 100) => request<{ messages: SmsMessage[] }>(`/api/sms/outbox?limit=${limit}`),
+  getMemberPassbook: (memberId: string) => request<MemberPassbook>(`/api/members/${encodeURIComponent(memberId)}/passbook`),
   getLoanSchedule: (loanId: string) => request<LoanSchedule>(`/api/loans/${encodeURIComponent(loanId)}/schedule`),
   getParReport: () => request<ParReport>('/api/reports/par'),
   getTrialBalance: (asOf?: string) =>

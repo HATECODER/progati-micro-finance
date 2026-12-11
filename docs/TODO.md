@@ -10,7 +10,7 @@ Day-to-day work already in place: members, loan applications and approval, disbu
 - [x] **Add branches from the screen.** Admins add branches, with their opening cash, on the Organization page.
 - [x] **Manage loan products from the screen.** Admins add, edit and switch off products on the Organization page.
 - [ ] **Bring in existing members and running loans.** A real branch already has members with savings and loans halfway repaid on paper. Add one simple "existing loan" form: member, principal, rate, installments, start date, amount already repaid. The savings balance is already entered at registration. Without this, the branch can't stop using paper.
-- [ ] **Member passbook / statement.** One printable page per member: savings history, loan schedule and every payment. Members and field officers use this to settle disputes.
+- [x] **Member passbook / statement.** One printable page per member: savings history, each loan's schedule and every payment, with cancelled entries shown. **Passbook** button on the Members page; see [USER_GUIDE.md](USER_GUIDE.md) section 3.3.
 - [x] **Daily backup.** Every night GitHub backs up the database, encrypts it, test-restores it and keeps it for 30 days. Setup, the restore drill and a real restore are in [BACKUP.md](BACKUP.md). *Still to do once the live database exists: add the two secrets and do the restore drill (BACKUP.md sections 1 and 3).*
 - [ ] **Put it online for the branch.** One server with HTTPS and a domain. Test it on the phones field officers actually use (usually Android with Chrome), including the offline collection sheet on a weak network.
 - [ ] **Bangla quick guide for staff.** One short page per role, from [USER_GUIDE.md](USER_GUIDE.md).

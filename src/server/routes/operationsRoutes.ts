@@ -1,8 +1,10 @@
 import express from 'express';
-import { and, asc, desc, eq, ilike, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/client.ts';
-import { loanInstallments, loanProducts, loans, members, organizations, samities, savingsTransactions } from '../db/schema.ts';
+import {
+  branches, installmentCollections, loanInstallments, loanProducts, loans, members, organizations, reversals, samities, savingsTransactions,
+} from '../db/schema.ts';
 import { findMember, findMembers, toLoan } from '../db/repo.ts';
 import { ah, HttpError, isUniqueViolation, makeId, nextCode, nextSeq, scopeWhere } from '../db/util.ts';
 import { recordCashMovements } from '../accounting.ts';
@@ -10,9 +12,10 @@ import { audit } from '../audit.ts';
 import { buildSchedule, deriveLoanState } from '../loans/schedule.ts';
 import { loanTermsSchema, resolveTerms } from '../loans/terms.ts';
 import { collectPayment } from '../services/payments.ts';
+import { reversalLinks } from '../services/reversals.ts';
 import { requireIdempotency } from '../middleware/idempotency.ts';
-import { can, inScope, presentMember, requirePermission, todayIso } from '../security.ts';
-import type { AuthUser } from '../../shared/types.ts';
+import { can, inScope, maskTail, presentMember, requirePermission, todayIso } from '../security.ts';
+import type { MemberPassbook, ScheduleInstallment } from '../../shared/types.ts';
 
 
 const phone = z.string().trim().regex(/^[+0-9][0-9 -]{5,23}$/, 'Invalid phone number');
@@ -63,6 +66,16 @@ const collectInstallmentSchema = z.object({
   amount: z.number().int().positive().max(5000000),
   note: z.string().trim().max(200).optional(),
 });
+
+/** Schedule rows as shown to users, with each installment's status on the given business date. */
+function presentInstallments(rows: Array<typeof loanInstallments.$inferSelect>, today: string): ScheduleInstallment[] {
+  return rows.map(({ loanId: _l, ...r }) => {
+    const totalDue = r.principalDue + r.serviceChargeDue;
+    const totalPaid = r.principalPaid + r.serviceChargePaid;
+    const status = totalPaid >= totalDue ? 'PAID' : r.dueDate < today ? 'OVERDUE' : totalPaid > 0 ? 'PARTIAL' : 'DUE';
+    return { ...r, totalDue, totalPaid, status };
+  });
+}
 
 /** Escape LIKE wildcards in user input. */
 const likeTerm = (q: string) => `%${q.trim().slice(0, 100).replace(/[\\%_]/g, '\\$&')}%`;
@@ -227,16 +240,93 @@ export function createOperationsRouter() {
       }
       const rows = await db.select().from(loanInstallments).where(eq(loanInstallments.loanId, loan.id)).orderBy(asc(loanInstallments.installmentNo));
       const today = todayIso();
-      res.json({
-        loan: toLoan(loan),
-        installments: rows.map(({ loanId: _l, ...r }) => ({
-          ...r,
-          totalDue: r.principalDue + r.serviceChargeDue,
-          totalPaid: r.principalPaid + r.serviceChargePaid,
-          status: r.principalPaid + r.serviceChargePaid >= r.principalDue + r.serviceChargeDue ? 'PAID' : r.dueDate < today ? 'OVERDUE' : r.principalPaid + r.serviceChargePaid > 0 ? 'PARTIAL' : 'DUE',
-        })),
-        summary: deriveLoanState(rows, today),
+      res.json({ loan: toLoan(loan), installments: presentInstallments(rows, today), summary: deriveLoanState(rows, today) });
+    }),
+  );
+
+  /** Everything for one member's printable passbook: savings history, each loan's schedule and payments. */
+  router.get(
+    '/members/:id/passbook',
+    ah(async (req, res) => {
+      const user = req.authUser!;
+      const db = getDb();
+      const [row] = await db
+        .select({ m: members, samity: samities, branch: branches })
+        .from(members)
+        .innerJoin(samities, eq(members.samityId, samities.id))
+        .innerJoin(branches, eq(members.branchId, branches.id))
+        .where(and(eq(members.id, req.params.id), scopeWhere(user, members)));
+      if (!row) throw new HttpError(404, 'Member not found');
+      const { m } = row;
+      const [org] = await db.select().from(organizations).where(eq(organizations.id, user.orgId));
+      const today = todayIso();
+
+      const savingsRows = await db
+        .select()
+        .from(savingsTransactions)
+        .where(eq(savingsTransactions.memberId, m.id))
+        .orderBy(asc(savingsTransactions.createdSeq));
+      const loanRows = await db.select().from(loans).where(eq(loans.memberId, m.id)).orderBy(asc(loans.createdSeq));
+      const loanIds = loanRows.map((l) => l.id);
+      const scheduleRows = loanIds.length
+        ? await db.select().from(loanInstallments).where(inArray(loanInstallments.loanId, loanIds)).orderBy(asc(loanInstallments.installmentNo))
+        : [];
+      const paymentRows = loanIds.length
+        ? await db.select().from(installmentCollections).where(inArray(installmentCollections.loanId, loanIds)).orderBy(asc(installmentCollections.createdSeq))
+        : [];
+      const cancellations = loanIds.length
+        ? await db
+            .select()
+            .from(reversals)
+            .where(and(eq(reversals.orgId, user.orgId), eq(reversals.kind, 'LOAN_DISBURSEMENT'), inArray(reversals.loanId, loanIds)))
+        : [];
+      const links = await reversalLinks(
+        db,
+        user.orgId,
+        [...savingsRows, ...paymentRows].map((r) => r.receiptNo),
+        [...savingsRows, ...paymentRows].flatMap((r) => (r.reversalId ? [r.reversalId] : [])),
+      );
+      const linkFields = (r: { receiptNo: string; reversalId: string | null }) => ({
+        reversedBy: links.reversedBy.get(r.receiptNo),
+        reversalOf: r.reversalId ? links.reversalOf.get(r.reversalId) : undefined,
       });
+
+      const passbook: MemberPassbook = {
+        asOf: today,
+        org: { name: org.name, nameBn: org.nameBn, address: org.address, phone: org.phone, registrationNo: org.registrationNo },
+        member: {
+          memberCode: m.memberCode, fullName: m.fullName, fullNameBn: m.fullNameBn, guardianName: m.guardianName, phone: m.phone,
+          nid: can(user, 'member:viewPii') ? m.nid : maskTail(m.nid), address: m.address, joinedAt: m.joinedAt, status: m.status,
+          samityName: row.samity.name, samityNameBn: row.samity.nameBn, branchName: row.branch.name, branchNameBn: row.branch.nameBn,
+        },
+        savings: {
+          balance: m.savingsBalance,
+          openingBalance: m.savingsBalance - savingsRows.reduce((a, s) => a + (s.type === 'DEPOSIT' ? s.amount : -s.amount), 0),
+          totalDeposits: savingsRows.filter((s) => s.type === 'DEPOSIT').reduce((a, s) => a + s.amount, 0),
+          totalWithdrawals: savingsRows.filter((s) => s.type === 'WITHDRAWAL').reduce((a, s) => a + s.amount, 0),
+          transactions: savingsRows.map((s) => ({
+            date: s.transactedAt, receiptNo: s.receiptNo, type: s.type, amount: s.amount, balanceAfter: s.balanceAfter,
+            recordedBy: s.recordedBy, note: s.note ?? undefined, ...linkFields(s),
+          })),
+        },
+        loans: loanRows.map((l) => {
+          const schedule = scheduleRows.filter((r) => r.loanId === l.id);
+          const cancel = cancellations.find((c) => c.loanId === l.id);
+          const payments = paymentRows.filter((p) => p.loanId === l.id);
+          return {
+            loan: toLoan(l),
+            installments: presentInstallments(schedule, today),
+            payments: payments.map((p) => ({
+              date: p.collectedAt, receiptNo: p.receiptNo, installmentNo: p.installmentNo, amount: p.amount, principalPortion: p.principalPortion,
+              serviceChargePortion: p.serviceChargePortion, outstandingAfter: p.outstandingAfter, collectedBy: p.collectedBy, ...linkFields(p),
+            })),
+            paidBeforeRecords: l.paidAmount - payments.reduce((a, p) => a + p.amount, 0),
+            arrears: l.status === 'CANCELLED' ? 0 : deriveLoanState(schedule, today).arrears,
+            cancelled: cancel ? { reversalNo: cancel.reversalReference, reason: cancel.reason, date: cancel.reversedAt.toISOString().slice(0, 10) } : undefined,
+          };
+        }),
+      };
+      res.json(passbook);
     }),
   );
 

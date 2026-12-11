@@ -427,6 +427,64 @@ export interface LoanSchedule {
   summary: { arrears: number; daysPastDue: number; principalPaid: number; serviceChargePaid: number };
 }
 
+/** One member's passbook: savings history, each loan's schedule and every payment, oldest first. */
+export interface MemberPassbook {
+  asOf: string;
+  org: { name: string; nameBn: string; address: string; phone: string; registrationNo: string };
+  member: {
+    memberCode: string; fullName: string; fullNameBn: string; guardianName: string; phone: string; nid: string; address: string;
+    joinedAt: string; status: Member['status']; samityName: string; samityNameBn: string; branchName: string; branchNameBn: string;
+  };
+  savings: {
+    balance: number;
+    /** Savings held before the first recorded transaction (e.g. brought over from paper records). */
+    openingBalance: number;
+    totalDeposits: number;
+    totalWithdrawals: number;
+    transactions: PassbookSavingsRow[];
+  };
+  loans: PassbookLoan[];
+}
+
+export interface PassbookSavingsRow {
+  date: string;
+  receiptNo: string;
+  type: 'DEPOSIT' | 'WITHDRAWAL';
+  /** Negative on the row that cancels an earlier one. */
+  amount: number;
+  balanceAfter: number;
+  recordedBy: string;
+  note?: string;
+  /** Set on an entry that was later cancelled: the reversal's reference. */
+  reversedBy?: string;
+  /** Set on the cancelling row: the receipt it cancels. */
+  reversalOf?: string;
+}
+
+export interface PassbookLoanPayment {
+  date: string;
+  receiptNo: string;
+  installmentNo: number;
+  amount: number;
+  principalPortion: number;
+  serviceChargePortion: number;
+  outstandingAfter: number | null;
+  collectedBy: string;
+  reversedBy?: string;
+  reversalOf?: string;
+}
+
+export interface PassbookLoan {
+  loan: Loan;
+  installments: ScheduleInstallment[];
+  payments: PassbookLoanPayment[];
+  /** Repaid before the first recorded payment (e.g. a loan brought over from paper records). */
+  paidBeforeRecords: number;
+  arrears: number;
+  /** Set when the disbursement itself was reversed. */
+  cancelled?: { reversalNo: string; reason: string; date: string };
+}
+
 export interface ParReport {
   asOf: string;
   totalPrincipalOutstanding: number;

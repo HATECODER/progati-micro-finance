@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Plus, Search, UserCheck, UserX, X } from 'lucide-react';
+import { BookOpen, Plus, Search, UserCheck, UserX, X } from 'lucide-react';
 import type { Member, Samity } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { COPY, formatBDT, formatDate, type Lang } from '../i18n.ts';
+import { PassbookModal } from './PassbookModal.tsx';
 
 interface MembersViewProps {
   members: Member[];
@@ -18,6 +19,7 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
   const [samityFilter, setSamityFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [passbookFor, setPassbookFor] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
@@ -166,6 +168,7 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
                 <th className="px-4 py-3 text-right font-medium">{lang === 'bn' ? 'সঞ্চয় স্থিতি' : 'Savings'}</th>
                 <th className="px-4 py-3 text-right font-medium">{lang === 'bn' ? 'ঋণ বকেয়া' : 'Loan Balance'}</th>
                 <th className="px-4 py-3 text-center font-medium">{t.status}</th>
+                <th className="px-4 py-3 text-center font-medium">{lang === 'bn' ? 'পাসবই' : 'Passbook'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0F3EE]">
@@ -211,12 +214,23 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
                         {m.status === 'ACTIVE' ? t.active : t.inactive}
                       </button>
                     </td>
+                    <td className="px-4 py-3.5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setPassbookFor(m.id)}
+                        title={lang === 'bn' ? 'পাসবই দেখুন ও প্রিন্ট করুন' : 'View and print passbook'}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#DCE2DA] px-2.5 py-1 text-xs font-medium text-[#0F5E48] hover:bg-[#EAF4F0]"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        {lang === 'bn' ? 'পাসবই' : 'Passbook'}
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-[#5B6862]">
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-[#5B6862]">
                     {lang === 'bn' ? 'কোনো সদস্য পাওয়া যায়নি।' : 'No matching members found.'}
                   </td>
                 </tr>
@@ -225,6 +239,8 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
           </table>
         </div>
       </div>
+
+      {passbookFor && <PassbookModal memberId={passbookFor} lang={lang} onClose={() => setPassbookFor(null)} />}
 
       {/* Add Member Modal */}
       {showAddModal && (

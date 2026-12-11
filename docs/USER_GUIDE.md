@@ -84,6 +84,19 @@ Do this once, before the branch starts.
 ### 3.2 Find a member
 Type a name, code or mobile number in the search box. You can also filter by samity or status.
 
+### 3.3 Passbook / statement (anyone in the branch)
+Use this when a member asks what they have paid, or when the member's record and the branch's record don't agree.
+1. In **Members**, find the member and press **Passbook** [পাসবই] on their row.
+2. The passbook shows, oldest first:
+   - the member's details;
+   - every savings deposit and withdrawal, with the balance after each;
+   - for each loan: the terms, the full installment schedule (paid, part paid, due or overdue), and every payment with its receipt number and who collected it.
+3. Cancelled entries stay on the page, marked in red, next to the reversal that cancelled them. Nothing disappears, so the member can see exactly what happened.
+4. Savings or repayments brought over from paper records appear as one **opening balance** line, so the totals still add up.
+5. Press **Print / PDF** to print it, or to save it as a PDF and send it to the member. It has signature lines for the member, the field officer and the branch manager.
+
+To settle a dispute, compare the member's receipts with the receipt numbers in the passbook. A receipt the member holds that is not in the passbook (or is marked cancelled) needs the branch manager.
+
 ---
 
 ## 4. Loans

@@ -38,6 +38,25 @@
   .no-print {
     display: none !important;
   }
+  body {
+    background: #fff !important;
+  }
+  /* The passbook runs over several pages: print it in normal flow, with the app itself removed. */
+  body:has(.passbook-root) #root {
+    display: none;
+  }
+  .passbook-root,
+  .passbook-root .print-area {
+    position: static !important;
+    overflow: visible !important;
+    background: none !important;
+    padding: 0 !important;
+  }
+  .passbook-sheet {
+    max-width: none !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
   .receipt-slip,
   .break-inside-avoid {
     break-inside: avoid;
