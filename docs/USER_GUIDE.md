@@ -2,7 +2,7 @@
 
 This guide is for the staff of a branch: admin, branch manager, field officer and accountant. It follows a normal working day. Screen names are given in English, with Bangla in brackets where staff will see them. Switch the language any time with the **EN / বাংলা** button at the top right.
 
-A short printable Bangla version, one page per role, opens from the **নির্দেশিকা / Guide** button in the app header (it lives at `/guide-bn.html`).
+A full Bangla guide, tab by tab and role by role, opens from the **নির্দেশিকা / Guide** button in the app header (`/manual-bn.html`). A short printable version, one page per role, is at `/guide-bn.html`.
 
 ## Who does what
 

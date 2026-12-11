@@ -382,7 +382,7 @@ export function App() {
               {lang === 'bn' ? 'EN' : 'বাংলা'}
             </button>
             <a
-              href="/guide-bn.html"
+              href="/manual-bn.html"
               target="_blank"
               rel="noopener"
               aria-label={lang === 'bn' ? 'কর্মীদের নির্দেশিকা' : 'Staff guide (Bangla)'}
