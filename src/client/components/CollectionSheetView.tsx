@@ -4,6 +4,7 @@ import type { Samity, UserRole } from '../../shared/types.ts';
 import { api, newIdempotencyKey, type CollectionEntry, type CollectionSheet } from '../api.ts';
 import { flushQueue, isNetworkError, offlineQueue, sheetCache, type QueuedSubmission } from '../offlineQueue.ts';
 import { formatBDT, formatDate, type Lang } from '../i18n.ts';
+import { NoSamityNotice } from './NoSamityNotice.tsx';
 import { ReceiptModal } from './ReceiptModal.tsx';
 
 interface CollectionSheetViewProps {
@@ -13,6 +14,8 @@ interface CollectionSheetViewProps {
   lang: Lang;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;
+  /** Opens the samity page; given only to staff who may add a samity. */
+  onGoToSamities?: () => void;
 }
 
 type Amounts = Record<string, { loan: string; savings: string }>;
@@ -25,7 +28,7 @@ function today(): string {
 /** Row key: one row per member-loan pair, or per member when they have no loan. */
 const rowKey = (memberId: string, loanId?: string) => `${memberId}:${loanId ?? ''}`;
 
-export function CollectionSheetView({ userId, samities, role, lang, onRefresh, onNotify }: CollectionSheetViewProps) {
+export function CollectionSheetView({ userId, samities, role, lang, onRefresh, onNotify, onGoToSamities }: CollectionSheetViewProps) {
   const bn = lang === 'bn';
   const canCollect = role !== 'ACCOUNTANT';
   const [samityId, setSamityId] = useState(samities[0]?.id ?? '');
@@ -169,6 +172,8 @@ export function CollectionSheetView({ userId, samities, role, lang, onRefresh, o
 
   const inputCls =
     'font-mono-num w-24 rounded border border-[#DCE2DA] px-2 py-1 text-right text-sm outline-none focus:border-[#0F5E48] disabled:bg-[#F6F7F4]';
+
+  if (samities.length === 0) return <NoSamityNotice lang={lang} onGoToSamities={onGoToSamities} />;
 
   return (
     <div className="space-y-4">

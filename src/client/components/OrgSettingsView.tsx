@@ -147,7 +147,7 @@ export function OrgSettingsView({
       <LoanProductsPanel canEdit={canEditSettings} lang={lang} onNotify={onNotify} />
 
       {/* Samity List */}
-      <div className="rounded-xl border border-[#DCE2DA] bg-white p-6">
+      <div id="samities" className="scroll-mt-4 rounded-xl border border-[#DCE2DA] bg-white p-6">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-semibold text-[#18221E]">
             {lang === 'bn' ? 'সমিতি তালিকা' : 'Samities'}
@@ -162,6 +162,13 @@ export function OrgSettingsView({
           </button>
         </div>
 
+        {samities.length === 0 && (
+          <p className="text-sm text-[#5B6862]">
+            {bn
+              ? 'এখনো কোনো সমিতি নেই। সদস্য ভর্তি ও আদায় শিটের আগে অন্তত একটি সমিতি যোগ করুন।'
+              : 'No samities yet. Add at least one before registering members or using the collection sheet.'}
+          </p>
+        )}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {samities.map((s) => {
             const branch = branches.find((b) => b.id === s.branchId);

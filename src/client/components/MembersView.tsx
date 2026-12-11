@@ -3,6 +3,7 @@ import { BookOpen, Plus, Search, UserCheck, UserX, X } from 'lucide-react';
 import type { Member, Samity } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { COPY, formatBDT, formatDate, type Lang } from '../i18n.ts';
+import { NoSamityNotice } from './NoSamityNotice.tsx';
 import { PassbookModal } from './PassbookModal.tsx';
 
 interface MembersViewProps {
@@ -13,9 +14,11 @@ interface MembersViewProps {
   lang: Lang;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;
+  /** Opens the samity page; given only to staff who may add a samity. */
+  onGoToSamities?: () => void;
 }
 
-export function MembersView({ canEnterOpening = false, members, samities, lang, onRefresh, onNotify }: MembersViewProps) {
+export function MembersView({ canEnterOpening = false, members, samities, lang, onRefresh, onNotify, onGoToSamities }: MembersViewProps) {
   const t = COPY[lang];
   const [search, setSearch] = useState('');
   const [samityFilter, setSamityFilter] = useState('ALL');
@@ -267,7 +270,9 @@ export function MembersView({ canEnterOpening = false, members, samities, lang, 
                 <label className="mb-1 block text-xs font-medium text-[#5B6862]">
                   {lang === 'bn' ? 'সমিতি নির্বাচন করুন' : 'Select Samity'}
                 </label>
+                {samities.length === 0 && <NoSamityNotice lang={lang} onGoToSamities={onGoToSamities} />}
                 <select
+                  hidden={samities.length === 0}
                   required
                   value={form.samityId || samities[0]?.id || ''}
                   onChange={(e) => setForm({ ...form, samityId: e.target.value })}
@@ -443,7 +448,7 @@ export function MembersView({ canEnterOpening = false, members, samities, lang, 
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || samities.length === 0}
                   className="rounded-lg bg-[#0F5E48] px-5 py-2 text-sm font-medium text-white hover:bg-[#0B4A38] disabled:opacity-60"
                 >
                   {submitting

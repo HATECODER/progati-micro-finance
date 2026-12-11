@@ -198,6 +198,12 @@ export function App() {
 
   const t = COPY[lang];
 
+  const canAddSamity = user?.role === 'ADMIN' || user?.role === 'BRANCH_MANAGER';
+  const goToSamities = () => {
+    setActiveTab('org');
+    setTimeout(() => document.getElementById('samities')?.scrollIntoView({ behavior: 'smooth' }), 50);
+  };
+
   const navItems: Array<{ key: TabKey; label: string; icon: typeof LayoutDashboard }> = [
     { key: 'dashboard', label: t.navDashboard, icon: LayoutDashboard },
     { key: 'collection', label: lang === 'bn' ? 'আদায় শিট' : 'Collection Sheet', icon: ClipboardList },
@@ -426,6 +432,7 @@ export function App() {
               lang={lang}
               onRefresh={loadWorkspaceData}
               onNotify={notify}
+              onGoToSamities={canAddSamity ? goToSamities : undefined}
             />
           )}
 
@@ -437,6 +444,7 @@ export function App() {
               lang={lang}
               onRefresh={loadWorkspaceData}
               onNotify={notify}
+              onGoToSamities={canAddSamity ? goToSamities : undefined}
             />
           )}
 
