@@ -43,6 +43,14 @@ export function SetupView({ lang, onToggleLang, onDone }: SetupViewProps) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    if (!/^[A-Z]{2,6}$/.test(form.organization.shortCode)) {
+      setError(
+        bn
+          ? 'সংক্ষিপ্ত কোড ২–৬টি ইংরেজি অক্ষর হতে হবে (সংখ্যা নয়), যেমন PRG বা AMIT।'
+          : 'The short code must be 2–6 English letters (no digits), e.g. PRG or AMIT.',
+      );
+      return;
+    }
     if (form.admin.password !== confirmPassword) {
       setError(bn ? 'দুটি পাসওয়ার্ড মেলেনি।' : 'The two passwords do not match.');
       return;
@@ -106,8 +114,8 @@ export function SetupView({ lang, onToggleLang, onDone }: SetupViewProps) {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={bn ? 'নাম (বাংলা)' : 'Name (Bangla)'}><input required value={form.organization.nameBn} onChange={(e) => set('organization', 'nameBn', e.target.value)} className={inputCls} /></Field>
                 <Field label={bn ? 'নাম (ইংরেজি)' : 'Name (English)'}><input required value={form.organization.name} onChange={(e) => set('organization', 'name', e.target.value)} className={inputCls} /></Field>
-                <Field label={bn ? 'সংক্ষিপ্ত কোড' : 'Short code'} hint={bn ? '২–৬টি ইংরেজি অক্ষর; সদস্য কোড হবে যেমন PRG-1001' : '2–6 letters; member codes look like PRG-1001'}>
-                  <input required maxLength={6} value={form.organization.shortCode} onChange={(e) => set('organization', 'shortCode', e.target.value.toUpperCase())} className={`${inputCls} font-mono-num uppercase`} />
+                <Field label={bn ? 'সংক্ষিপ্ত কোড' : 'Short code'} hint={bn ? '২–৬টি ইংরেজি অক্ষর (সংখ্যা নয়); সদস্য কোড হবে যেমন PRG-1001' : '2–6 English letters (no digits); member codes look like PRG-1001'}>
+                  <input required maxLength={6} value={form.organization.shortCode} onChange={(e) => set('organization', 'shortCode', e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())} className={`${inputCls} font-mono-num uppercase`} />
                 </Field>
                 <Field label={bn ? 'নিবন্ধন নম্বর (MRA)' : 'Registration no. (MRA)'}><input required value={form.organization.registrationNo} onChange={(e) => set('organization', 'registrationNo', e.target.value)} className={inputCls} /></Field>
                 <Field label={bn ? 'ঠিকানা' : 'Address'}><input required value={form.organization.address} onChange={(e) => set('organization', 'address', e.target.value)} className={inputCls} /></Field>
