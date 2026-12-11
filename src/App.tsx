@@ -6,6 +6,7 @@ import {
   ClipboardList,
   CreditCard,
   Globe,
+  HelpCircle,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -374,6 +375,17 @@ export function App() {
               <Globe className="h-3.5 w-3.5 text-[#0F5E48]" />
               {lang === 'bn' ? 'EN' : 'বাংলা'}
             </button>
+            <a
+              href="/guide-bn.html"
+              target="_blank"
+              rel="noopener"
+              aria-label={lang === 'bn' ? 'কর্মীদের নির্দেশিকা' : 'Staff guide (Bangla)'}
+              title={lang === 'bn' ? 'কর্মীদের নির্দেশিকা' : 'Staff guide (Bangla)'}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#DCE2DA] bg-white px-2 py-1.5 text-xs font-semibold text-[#18221E] hover:bg-[#FAFBF9]"
+            >
+              <HelpCircle className="h-3.5 w-3.5 text-[#0F5E48]" />
+              <span className="hidden sm:inline">{lang === 'bn' ? 'নির্দেশিকা' : 'Guide'}</span>
+            </a>
             <button
               type="button"
               onClick={() => setShowChangePassword(true)}

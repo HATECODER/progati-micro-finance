@@ -13,7 +13,7 @@ Day-to-day work already in place: members, loan applications and approval, disbu
 - [x] **Member passbook / statement.** One printable page per member: savings history, each loan's schedule and every payment, with cancelled entries shown. **Passbook** button on the Members page; see [USER_GUIDE.md](USER_GUIDE.md) section 3.3.
 - [x] **Daily backup.** Every night GitHub backs up the database, encrypts it, test-restores it and keeps it for 30 days. Setup, the restore drill and a real restore are in [BACKUP.md](BACKUP.md). *Still to do once the live database exists: add the two secrets and do the restore drill (BACKUP.md sections 1 and 3).*
 - [ ] **Put it online for the branch.** One server with HTTPS and a domain. Test it on the phones field officers actually use (usually Android with Chrome), including the offline collection sheet on a weak network.
-- [ ] **Bangla quick guide for staff.** One short page per role, from [USER_GUIDE.md](USER_GUIDE.md).
+- [x] **Bangla quick guide for staff.** One short page per role, from [USER_GUIDE.md](USER_GUIDE.md). Done: [public/guide-bn.html](../public/guide-bn.html), served at `/guide-bn.html` and opened by the **নির্দেশিকা / Guide** button in the app header. It prints one role per page.
 
 ## 2. During the pilot (2–4 weeks, one branch)
 
