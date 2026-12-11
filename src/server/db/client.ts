@@ -38,6 +38,10 @@ export async function initDb(options: InitDbOptions = {}): Promise<Db> {
     const { drizzle } = await import('drizzle-orm/node-postgres');
     const { migrate } = await import('drizzle-orm/node-postgres/migrator');
     const pool = new Pool({ connectionString: databaseUrl, max: Number(process.env.DB_POOL_MAX) || 10 });
+    // An idle pooled connection can be closed by the server (e.g. a managed host suspending or
+    // restarting its compute). Without a listener, pg's 'error' event would crash the process;
+    // the pool discards the broken client and opens a new one on the next query.
+    pool.on('error', (err) => log.error('db.pool.error', { err: String(err) }));
     const db = drizzle(pool, { schema }) as unknown as Db;
     await migrate(drizzle(pool), { migrationsFolder: migrationsFolder() });
     current = { db, driver: 'postgres', close: () => pool.end() };
