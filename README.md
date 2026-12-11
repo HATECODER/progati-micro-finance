@@ -50,6 +50,8 @@ Logs are JSON lines, one per request, each with an `X-Request-Id`.
 
 **Business date:** day closes, receipts and back-dating limits use the date in `BUSINESS_TIMEZONE` (default `Asia/Dhaka`), whatever time zone the server runs in.
 
+**Backups:** a GitHub Actions job backs up the database every night, encrypted, and test-restores each copy. Setup and restore steps are in [docs/BACKUP.md](docs/BACKUP.md).
+
 **SMS:** set `SMS_PROVIDER=http` and the `SMS_HTTP_*` variables (see `.env.example`) to connect a Bangladeshi SMS gateway. Production defaults to `none`, which queues messages but does not send them. The SMS log is on the *Samity & branches* page.
 
 ## Development

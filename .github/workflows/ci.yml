@@ -34,6 +34,48 @@ jobs:
       - name: Production build
         run: npm run build
 
+  backup-drill:
+    name: Backup and restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: drill
+          POSTGRES_DB: live
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      LIVE_URL: postgresql://postgres:drill@localhost:5432/live
+      RESTORE_DATABASE_URL: postgresql://postgres:drill@localhost:5432/restored
+      BACKUP_PASSPHRASE: drill-passphrase-not-a-secret
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Fill the live database with demo data
+        env:
+          DATABASE_URL: ${{ env.LIVE_URL }}
+          DEMO_MODE: 'true'
+        run: npx tsx scripts/init-db.ts
+      - name: Back up, then restore into an empty database
+        run: |
+          file="$(DATABASE_URL="$LIVE_URL" bash scripts/backup.sh backups)"
+          psql "$LIVE_URL" -Xqc 'create database restored'
+          bash scripts/restore.sh "$file"
+
   dependencies:
     name: Dependency audit
     runs-on: ubuntu-latest

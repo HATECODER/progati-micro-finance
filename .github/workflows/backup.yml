@@ -1,0 +1,79 @@
+name: Daily backup
+
+# Every night: dump the live database, encrypt it, restore it into a throwaway Postgres to prove the
+# backup works, and keep the encrypted file as a workflow artifact for 30 days (off the app server).
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   BACKUP_DATABASE_URL  the live database URL (for Neon use the direct, non-pooled connection string)
+#   BACKUP_PASSPHRASE    a long passphrase; backups can't be opened without it, so keep a copy offline
+# Optional repository variable PG_MAJOR (default 17) must match the database's Postgres major version.
+# See docs/BACKUP.md.
+
+on:
+  schedule:
+    - cron: '30 17 * * *' # 23:30 in Dhaka, after the day's work and day close
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Back up, test restore, store
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      restore-check:
+        image: postgres:${{ vars.PG_MAJOR || '17' }}
+        env:
+          POSTGRES_PASSWORD: restore-check
+          POSTGRES_DB: restore_check
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_MAJOR: ${{ vars.PG_MAJOR || '17' }}
+    steps:
+      - name: Check secrets are set
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Set the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets (see docs/BACKUP.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install PostgreSQL ${{ env.PG_MAJOR }} client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq "postgresql-client-$PG_MAJOR"
+          echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
+
+      - name: Back up
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: bash scripts/backup.sh backups
+
+      - name: Test restore
+        env:
+          RESTORE_DATABASE_URL: postgresql://postgres:restore-check@localhost:5432/restore_check
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: bash scripts/restore.sh backups/*.dump.gpg
+
+      - name: Store encrypted backup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: progoti-backup-${{ github.run_number }}
+          path: backups/*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

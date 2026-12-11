@@ -224,6 +224,9 @@ Closed a day too early? Ask an **admin** to **Reopen** it. Open **History** in t
 3. Check each branch's income, expenses and surplus.
 4. Tick the confirmation and press **Close fiscal year**. The year's surplus moves to **Accumulated Surplus**. This is final.
 
+### 10.3 Backups (admin)
+The database is backed up automatically every night. Once a week, check that the backups are working; once a month, keep a copy on an office computer or USB drive. The steps are in [BACKUP.md](BACKUP.md).
+
 ---
 
 ## 11. Reports (Reports [প্রতিবেদন])
