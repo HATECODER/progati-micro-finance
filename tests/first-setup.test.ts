@@ -41,6 +41,15 @@ describe('first-time setup', () => {
     assert.equal(r.status, 401, 'no demo users exist');
   });
 
+  test('client-ip shows the address the server uses, and ignores a forged X-Forwarded-For without TRUST_PROXY', async () => {
+    const r = await api.call('/api/public/client-ip', { headers: { 'X-Forwarded-For': '203.0.113.9' } });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.forwardedFor, '203.0.113.9');
+    assert.notEqual(r.data.ip, '203.0.113.9', 'a client cannot choose its own address');
+    assert.match(r.data.ip, /127\.0\.0\.1|::1/);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+  });
+
   test('refuses a wrong setup code, bad input and a weak password', async () => {
     assert.equal((await setup({ ...SETUP, setupCode: 'guess' })).status, 403);
     assert.equal((await setup({ ...SETUP, organization: { ...SETUP.organization, shortCode: 'P1' } })).status, 400);

@@ -356,6 +356,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
+              aria-label={lang === 'bn' ? 'মেনু' : 'Menu'}
               className="rounded-lg border border-[#DCE2DA] p-2 text-[#5B6862] lg:hidden"
             >
               <Menu className="h-4 w-4" />

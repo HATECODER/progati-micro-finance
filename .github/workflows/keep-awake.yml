@@ -1,0 +1,24 @@
+# Keeps a free Render web service awake during Bangladesh working hours, so staff do not wait
+# 30-60 seconds for it to start. Free services sleep after 15 minutes without traffic.
+# Off until the repository variable KEEPALIVE_URL is set (e.g. https://your-app.onrender.com).
+# Not needed on a paid plan. GitHub may run scheduled jobs a few minutes late.
+name: Keep awake
+
+on:
+  schedule:
+    # Every 10 minutes, 07:00-21:59 Asia/Dhaka (01:00-15:59 UTC).
+    - cron: '*/10 1-15 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: vars.KEEPALIVE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the readiness check
+        env:
+          URL: ${{ vars.KEEPALIVE_URL }}
+        run: curl -fsS --max-time 120 --retry 2 -o /dev/null -w '%{http_code} in %{time_total}s\n' "${URL%/}/api/ready"

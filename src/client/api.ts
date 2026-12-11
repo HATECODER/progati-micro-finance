@@ -81,6 +81,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Long enough for a sleeping free server to wake up (30-60 s) on a slow connection. */
+export const SUBMIT_TIMEOUT_MS = 45_000;
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
@@ -435,11 +438,16 @@ export const api = {
     if (date) q.set('date', date);
     return request<CollectionSheet>(`/api/collection-sheet?${q}`);
   },
+  /**
+   * Gives up after SUBMIT_TIMEOUT_MS on a weak connection, so the sheet can be kept offline and
+   * sent again later. Safe: the idempotency key makes the server record it only once.
+   */
   submitCollectionSheet: (payload: { samityId: string; entries: CollectionEntry[] }, idempotencyKey: string) =>
     request<CollectionSubmitResult>('/api/collection-sheet/submit', {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(payload),
+      signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(SUBMIT_TIMEOUT_MS) : undefined,
     }),
   getReceipt: (receiptNo: string) => request<Receipt>(`/api/receipts/${encodeURIComponent(receiptNo)}`),
   getMisReport: (from?: string, to?: string) => {

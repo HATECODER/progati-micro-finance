@@ -52,6 +52,8 @@ Logs are JSON lines, one per request, each with an `X-Request-Id`.
 
 **Backups:** a GitHub Actions job backs up the database every night, encrypted, and test-restores each copy. Setup and restore steps are in [docs/BACKUP.md](docs/BACKUP.md).
 
+**Going live:** Render and Neon settings, `TRUST_PROXY`, keeping a free server awake, and the phone test with field officers are in [docs/GO_LIVE.md](docs/GO_LIVE.md).
+
 **SMS:** set `SMS_PROVIDER=http` and the `SMS_HTTP_*` variables (see `.env.example`) to connect a Bangladeshi SMS gateway. Production defaults to `none`, which queues messages but does not send them. The SMS log is on the *Samity & branches* page.
 
 ## Development

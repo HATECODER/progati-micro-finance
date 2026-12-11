@@ -61,8 +61,9 @@ export const offlineQueue = {
 };
 
 /** A fetch that never reached the server (offline, DNS, connection reset) rejects with TypeError. */
+/** No answer from the server: offline, connection dropped, or the request timed out. */
 export function isNetworkError(err: unknown): boolean {
-  return err instanceof TypeError;
+  return err instanceof TypeError || (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError'));
 }
 
 let flushing: Promise<{ sent: CollectionSubmitResult[]; failed: number }> | null = null;

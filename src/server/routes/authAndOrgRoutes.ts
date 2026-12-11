@@ -86,6 +86,15 @@ export function createPublicRouter(options: { loginRateLimit?: boolean } = {}) {
   const failuresByAccount = new WindowCounter(5, 15 * 60_000);
   const attemptsByIp = new WindowCounter(30, 15 * 60_000);
 
+  /**
+   * What the server takes as the caller's address, to set TRUST_PROXY behind a hosting proxy:
+   * `ip` must equal your own public address. Shows only the caller's own request data.
+   */
+  router.get('/client-ip', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ip: clientIp(req), forwardedFor: req.get('x-forwarded-for') ?? null, trustProxy: process.env.TRUST_PROXY ?? null });
+  });
+
   router.get(
     '/config',
     ah(async (_req, res) => {
