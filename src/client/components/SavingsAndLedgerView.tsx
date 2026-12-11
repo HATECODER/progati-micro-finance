@@ -292,6 +292,7 @@ interface LedgerViewProps {
 
 export function LedgerView({ canReverse, entries, totals, branches, lang, onRefresh, onNotify }: LedgerViewProps) {
   const [reverseRef, setReverseRef] = useState<string | null>(null);
+  const [refToReverse, setRefToReverse] = useState('');
   const t = COPY[lang];
   const [directionFilter, setDirectionFilter] = useState('ALL');
   const [search, setSearch] = useState('');
@@ -429,6 +430,28 @@ export function LedgerView({ canReverse, entries, totals, branches, lang, onRefr
           </button>
         </div>
       </div>
+
+      {canReverse && (
+        // For entries with no cash-book row here: opening balances brought over from paper (OPN-…, or a loan code).
+        <form
+          className="flex flex-wrap items-center gap-2 text-xs text-[#5B6862]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (refToReverse.trim()) setReverseRef(refToReverse.trim().toUpperCase());
+          }}
+        >
+          <span>{lang === 'bn' ? 'রেফারেন্স নম্বর দিয়ে বাতিল করুন:' : 'Reverse by reference number:'}</span>
+          <input
+            value={refToReverse}
+            onChange={(e) => setRefToReverse(e.target.value)}
+            placeholder="RCP-00123 / OPN-00001 / LN-2026-0012"
+            className="font-mono-num w-56 rounded-lg border border-[#DCE2DA] px-2.5 py-1.5 text-xs outline-none focus:border-[#0F5E48]"
+          />
+          <button type="submit" className="rounded-lg border border-[#DCE2DA] px-3 py-1.5 font-medium text-[#B93815] hover:bg-[#FDECE8]">
+            {lang === 'bn' ? 'খুঁজুন' : 'Find'}
+          </button>
+        </form>
+      )}
 
       {/* Ledger Table */}
       <div className="overflow-hidden rounded-xl border border-[#DCE2DA] bg-white">

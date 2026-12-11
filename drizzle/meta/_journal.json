@@ -78,6 +78,13 @@
       "when": 1796930168940,
       "tag": "0010_first_setup",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797007407600,
+      "tag": "0011_opening_balances",
+      "breakpoints": true
     }
   ]
 }

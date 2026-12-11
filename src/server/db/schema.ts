@@ -174,6 +174,8 @@ export const loans = pgTable(
     disbursedAt: date('disbursed_at', { mode: 'string' }).notNull(),
     nextDueDate: date('next_due_date', { mode: 'string' }).notNull(),
     status: text('status').$type<'ACTIVE' | 'OVERDUE' | 'COMPLETED' | 'CANCELLED'>().notNull(),
+    /** 1 = a running loan brought over from paper records: no cash was paid out in Progoti. */
+    opening: integer('opening').notNull().default(0),
     createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
   },
   (t) => [
@@ -302,6 +304,8 @@ export const savingsTransactions = pgTable(
     note: text('note'),
     /** Set on the negative row a reversal writes; null on ordinary transactions. */
     reversalId: text('reversal_id').references((): AnyPgColumn => reversals.id),
+    /** 1 = a savings balance brought over from paper records (and its reversal): no cash changed hands. */
+    opening: integer('opening').notNull().default(0),
     createdSeq: integer('created_seq').generatedAlwaysAsIdentity(),
   },
   (t) => [index('savings_scope_idx').on(t.orgId, t.branchId)],

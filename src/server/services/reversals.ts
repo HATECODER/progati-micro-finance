@@ -1,9 +1,10 @@
 import type express from 'express';
 import { and, asc, desc, eq, inArray, isNull, notInArray, or } from 'drizzle-orm';
 import type { Executor, Tx } from '../db/client.ts';
-import { installmentCollections, ledgerEntries, loanInstallments, loans, members, reversals, savingsTransactions } from '../db/schema.ts';
+import { installmentCollections, ledgerEntries, loanInstallments, loans, members, reversals, savingsTransactions, users } from '../db/schema.ts';
 import { HttpError, isUniqueViolation, makeId, nextCode } from '../db/util.ts';
-import { cashJournalLines, postJournal } from '../accounting.ts';
+import { cashJournalLines, postJournal, type JournalLineInput } from '../accounting.ts';
+import { openingJournal } from './openingBalances.ts';
 import { assertPeriodOpen } from '../periods.ts';
 import { audit } from '../audit.ts';
 import { deriveLoanState, unallocatePayment, type ScheduleRow } from '../loans/schedule.ts';
@@ -32,7 +33,14 @@ interface Target {
   savings?: SavingsRow;
   /** Set for a loan disbursement. */
   disbursedLoan?: LoanRow;
+  /**
+   * Set for an opening balance brought over from paper records (a loan or savings): there are no cash-book
+   * rows, and the reversal mirrors these journal lines instead.
+   */
+  opening?: JournalLineInput[];
 }
+
+const OPENING_DESCRIPTION = 'Opening balance from earlier records (no cash)';
 
 /**
  * Find what a reference number points at, in the user's scope. Throws 404 when it does not exist or is
@@ -54,10 +62,31 @@ async function findTarget(tx: Tx, user: AuthUser, referenceNo: string): Promise<
     ? []
     : await tx.select().from(savingsTransactions).where(and(eq(savingsTransactions.orgId, user.orgId), eq(savingsTransactions.receiptNo, referenceNo)));
 
+  if (!collection && !savings && cashRows.length === 0) {
+    // A loan brought over from paper: no cash-book rows, only its opening journal entry.
+    const [loan] = await tx.select().from(loans).where(and(eq(loans.orgId, user.orgId), eq(loans.loanCode, referenceNo), eq(loans.opening, 1)));
+    if (loan && inScope(user, loan)) {
+      const j = await openingJournal(tx, user.orgId, referenceNo);
+      if (!j) throw new HttpError(409, 'This loan has no matching opening entry and cannot be reversed automatically.');
+      const [by] = await tx.select({ name: users.nameBn }).from(users).where(eq(users.id, j.createdBy));
+      return {
+        kind: 'LOAN_DISBURSEMENT', referenceNo, branchId: loan.branchId, date: loan.disbursedAt, amount: j.amount, memberId: loan.memberId,
+        loanId: loan.id, recordedById: j.createdBy, recordedBy: by?.name ?? '', cashRows: [], disbursedLoan: loan, opening: j.lines,
+      };
+    }
+  }
   const source = collection ?? savings ?? cashRows[0];
   if (!source || !inScope(user, source)) throw new HttpError(404, 'No entry with this reference number.');
   if (source.reversalId || cashRows.some((r) => r.reversalId)) {
     throw new HttpError(400, 'This is itself a reversal and cannot be reversed. Post a new transaction instead.');
+  }
+  if (savings?.opening) {
+    const j = await openingJournal(tx, user.orgId, referenceNo);
+    if (!j) throw new HttpError(409, 'This savings balance has no matching opening entry and cannot be reversed automatically.');
+    return {
+      kind: 'SAVINGS', referenceNo, branchId: savings.branchId, date: savings.transactedAt, amount: savings.amount, memberId: savings.memberId,
+      loanId: null, recordedById: savings.recordedById, recordedBy: savings.recordedBy, cashRows: [], savings, opening: j.lines,
+    };
   }
   if (cashRows.length === 0) throw new HttpError(409, 'This entry has no cash-book rows and cannot be reversed automatically.');
 
@@ -128,10 +157,11 @@ async function blockersFor(tx: Tx, user: AuthUser, t: Target): Promise<string[]>
   if (t.disbursedLoan && !done) {
     // Only a loan nothing has been repaid on can be cancelled; reversed collections count as never made.
     const open = await latestOpenCollection(tx, user.orgId, t.disbursedLoan.id);
-    if (open || t.disbursedLoan.paidAmount !== 0) {
+    // A loan brought over from paper starts with its earlier repayments; only collections made in Progoti block it.
+    if (open || (!t.opening && t.disbursedLoan.paidAmount !== 0)) {
       blockers.push(`Repayments have been collected on this loan${open ? ` (latest ${open.receiptNo})` : ''}. Reverse every collection first, newest first.`);
     }
-    if (t.amount !== t.disbursedLoan.principalAmount) {
+    if (!t.opening && t.amount !== t.disbursedLoan.principalAmount) {
       blockers.push('The cash book does not match the loan principal, so it cannot be reversed automatically. Contact an administrator.');
     }
   }
@@ -148,7 +178,8 @@ export async function previewReversal(tx: Tx, user: AuthUser, referenceNo: strin
   const t = await findTarget(tx, user, referenceNo);
   const [member] = t.memberId ? await tx.select({ name: members.fullNameBn }).from(members).where(eq(members.id, t.memberId)) : [];
   return {
-    kind: t.kind, referenceNo, date: t.date, amount: t.amount, description: t.cashRows.map((r) => r.description).join(' · '),
+    kind: t.kind, referenceNo, date: t.date, amount: t.amount,
+    description: t.opening ? OPENING_DESCRIPTION : t.cashRows.map((r) => r.description).join(' · '),
     recordedBy: t.recordedBy, memberName: member?.name ?? null, blockers: await blockersFor(tx, user, t),
   };
 }
@@ -229,11 +260,19 @@ export async function reverseEntry(tx: Tx, req: express.Request, user: AuthUser,
     await tx.update(members).set({ savingsBalance: balanceAfter }).where(eq(members.id, s.memberId));
     await tx.insert(savingsTransactions).values({
       id: makeId('sav'), orgId: s.orgId, branchId: s.branchId, memberId: s.memberId, type: s.type, amount: -s.amount, balanceAfter,
-      transactedAt: today, recordedBy: user.nameBn, recordedById: user.id, receiptNo: reversalReference, note, reversalId,
+      transactedAt: today, recordedBy: user.nameBn, recordedById: user.id, receiptNo: reversalReference, note, reversalId, opening: s.opening,
     });
   }
 
-  if (t.disbursedLoan) {
+  if (t.disbursedLoan && t.opening) {
+    // A loan brought over from paper: its earlier repayments go with it (nothing was collected in Progoti).
+    await tx.update(loanInstallments).set({ principalPaid: 0, serviceChargePaid: 0, paidAt: null }).where(eq(loanInstallments.loanId, t.disbursedLoan.id));
+    await tx
+      .update(loans)
+      .set({ status: 'CANCELLED', paidAmount: 0, principalPaid: 0, serviceChargePaid: 0, paidInstallments: 0 })
+      .where(eq(loans.id, t.disbursedLoan.id));
+    outstandingAfter = 0;
+  } else if (t.disbursedLoan) {
     // The loan stays on record, cancelled: it drops out of the portfolio, PAR, collection sheets and reminders.
     const [loan] = await tx
       .update(loans)
@@ -246,7 +285,7 @@ export async function reverseEntry(tx: Tx, req: express.Request, user: AuthUser,
 
   // Cash book: the same categories with negative amounts, so every total nets to zero.
   await assertPeriodOpen(tx, user.orgId, t.branchId, today);
-  await tx.insert(ledgerEntries).values(
+  if (t.cashRows.length) await tx.insert(ledgerEntries).values(
     t.cashRows.map((r) => ({
       id: makeId('led'), orgId: r.orgId, branchId: r.branchId, entryDate: today, referenceNo: reversalReference, direction: r.direction,
       category: r.category, description: `বাতিল (${referenceNo}): ${r.description}`, amount: -r.amount, memberId: r.memberId,
@@ -254,13 +293,15 @@ export async function reverseEntry(tx: Tx, req: express.Request, user: AuthUser,
     })),
   );
   // Journal: the original entry's lines with debit and credit swapped.
-  const mirror = cashJournalLines(t.cashRows).map((l) => ({ code: l.code, debit: l.credit, credit: l.debit }));
+  const mirror = (t.opening ?? cashJournalLines(t.cashRows)).map((l) => ({ code: l.code, debit: l.credit, credit: l.debit }));
   await postJournal(tx, {
     orgId: user.orgId, branchId: t.branchId, entryDate: today, referenceNo: reversalReference, description: note,
     sourceType: 'reversal', sourceId: reversalId, createdBy: user.id, lines: mirror,
   });
 
-  if (t.memberId && t.kind === 'LOAN_DISBURSEMENT') {
+  if (t.opening) {
+    // An opening balance moved no money: nothing to tell the member.
+  } else if (t.memberId && t.kind === 'LOAN_DISBURSEMENT') {
     await notifyMember(tx, t.memberId, 'RECEIPT', (org) => smsTemplates.loanCancelled({ org, amount: t.amount, loanCode: referenceNo, reversalNo: reversalReference }));
   } else if (t.memberId && t.kind !== 'LEDGER_ENTRY') {
     await notifyMember(tx, t.memberId, 'RECEIPT', (org) => smsTemplates.reversal({ org, amount: t.amount, receiptNo: referenceNo, reversalNo: reversalReference }));

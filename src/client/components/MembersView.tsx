@@ -6,6 +6,8 @@ import { COPY, formatBDT, formatDate, type Lang } from '../i18n.ts';
 import { PassbookModal } from './PassbookModal.tsx';
 
 interface MembersViewProps {
+  /** Managers and admins may enter savings brought over from paper records. */
+  canEnterOpening?: boolean;
   members: Member[];
   samities: Samity[];
   lang: Lang;
@@ -13,7 +15,7 @@ interface MembersViewProps {
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
-export function MembersView({ members, samities, lang, onRefresh, onNotify }: MembersViewProps) {
+export function MembersView({ canEnterOpening = false, members, samities, lang, onRefresh, onNotify }: MembersViewProps) {
   const t = COPY[lang];
   const [search, setSearch] = useState('');
   const [samityFilter, setSamityFilter] = useState('ALL');
@@ -34,6 +36,7 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
     gender: 'F' as 'F' | 'M' | 'O',
     smsOptIn: true,
     initialSavings: '500',
+    savingsFromRecords: false,
   });
 
   const filtered = members.filter((m) => {
@@ -67,6 +70,7 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
         gender: form.gender,
         smsOptIn: form.smsOptIn,
         initialSavings: Number(form.initialSavings) || 0,
+        savingsFromRecords: canEnterOpening && form.savingsFromRecords,
       });
       setShowAddModal(false);
       setForm({
@@ -81,6 +85,7 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
         gender: 'F',
         smsOptIn: true,
         initialSavings: '500',
+        savingsFromRecords: false,
       });
       await onRefresh();
       onNotify(lang === 'bn' ? 'নতুন সদস্য সফলভাবে নিবন্ধিত হয়েছে।' : 'New member registered successfully.');
@@ -375,7 +380,9 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#5B6862]">
-                    {lang === 'bn' ? 'প্রাথমিক সঞ্চয় (৳)' : 'Initial Savings (৳)'}
+                    {form.savingsFromRecords
+                      ? lang === 'bn' ? 'আগের সঞ্চয় স্থিতি (৳)' : 'Savings balance on paper (৳)'
+                      : lang === 'bn' ? 'প্রাথমিক সঞ্চয় (৳)' : 'Initial Savings (৳)'}
                   </label>
                   <input
                     type="number"
@@ -384,6 +391,21 @@ export function MembersView({ members, samities, lang, onRefresh, onNotify }: Me
                     onChange={(e) => setForm({ ...form, initialSavings: e.target.value })}
                     className="font-mono-num w-full rounded-lg border border-[#DCE2DA] px-3 py-2 text-sm outline-none focus:border-[#0F5E48]"
                   />
+                  {canEnterOpening && (
+                    <label className="mt-1.5 flex items-start gap-2 text-xs text-[#5B6862]">
+                      <input
+                        type="checkbox"
+                        checked={form.savingsFromRecords}
+                        onChange={(e) => setForm({ ...form, savingsFromRecords: e.target.checked })}
+                        className="mt-0.5 h-4 w-4 accent-[#0F5E48]"
+                      />
+                      <span>
+                        {lang === 'bn'
+                          ? 'পুরনো সদস্য: এই টাকা কাগজের খাতায় আগে থেকেই জমা আছে (আজ নগদ নেওয়া হয়নি)'
+                          : 'Existing member: this is their savings from the paper records (no cash taken today)'}
+                      </span>
+                    </label>
+                  )}
                 </div>
               </div>
 

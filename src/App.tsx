@@ -419,6 +419,7 @@ export function App() {
 
           {activeTab === 'members' && (
             <MembersView
+              canEnterOpening={user?.role === 'ADMIN' || user?.role === 'BRANCH_MANAGER'}
               members={members}
               samities={samities}
               lang={lang}

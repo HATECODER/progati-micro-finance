@@ -43,7 +43,7 @@ export const notCancelled = () => ne(loans.status, 'CANCELLED');
 
 export function toLoan(l: LoanRow): Loan {
   const { createdSeq: _s, principalPaid: _p, serviceChargePaid: _c, interestMethod: _m, ...rest } = l;
-  return { ...rest, outstandingAmount: l.status === 'CANCELLED' ? 0 : l.totalPayable - l.paidAmount };
+  return { ...rest, opening: l.opening === 1, outstandingAmount: l.status === 'CANCELLED' ? 0 : l.totalPayable - l.paidAmount };
 }
 
 /** Attach each member's active-loan count and outstanding balance (computed, never stored). */

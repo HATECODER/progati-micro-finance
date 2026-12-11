@@ -304,6 +304,8 @@ export const api = {
     gender?: 'F' | 'M' | 'O';
     smsOptIn?: boolean;
     initialSavings?: number;
+    /** initialSavings is a balance brought over from paper records, not cash received today (managers and admins). */
+    savingsFromRecords?: boolean;
   }) =>
     request<{ member: Member }>('/api/members', {
       method: 'POST',
@@ -416,6 +418,16 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getLoanProducts: () => request<{ products: LoanProduct[] }>('/api/loan-products'),
+  /** A loan disbursed on paper that is still being repaid (no cash moves). Managers and admins. */
+  createExistingLoan: (
+    payload: LoanTerms & { memberId: string; purpose: string; disbursedAt: string; amountRepaid: number },
+    idempotencyKey: string,
+  ) =>
+    request<{ loan: Loan; arrears: number; warnings: string[] }>('/api/loans/existing', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(payload),
+    }),
   previewLoan: (terms: LoanTerms) =>
     request<LoanPreview>('/api/loans/preview', { method: 'POST', body: JSON.stringify(terms) }),
   getCollectionSheet: (samityId: string, date?: string) => {

@@ -13,8 +13,9 @@ import { buildSchedule, deriveLoanState } from '../loans/schedule.ts';
 import { loanTermsSchema, resolveTerms } from '../loans/terms.ts';
 import { collectPayment } from '../services/payments.ts';
 import { reversalLinks } from '../services/reversals.ts';
+import { importExistingLoan, postOpeningSavings } from '../services/openingBalances.ts';
 import { requireIdempotency } from '../middleware/idempotency.ts';
-import { can, inScope, maskTail, presentMember, requirePermission, todayIso } from '../security.ts';
+import { can, inScope, isValidIsoDate, maskTail, presentMember, requirePermission, todayIso } from '../security.ts';
 import type { MemberPassbook, ScheduleInstallment } from '../../shared/types.ts';
 
 
@@ -30,6 +31,8 @@ const createMemberSchema = z.object({
   address: z.string().trim().min(2).max(200),
   occupation: z.string().trim().min(2).max(120),
   initialSavings: z.number().int().min(0).max(500000).optional(),
+  /** The initial savings is a balance brought over from paper records, not cash received today. */
+  savingsFromRecords: z.boolean().optional(),
   gender: z.enum(['F', 'M', 'O']).optional(),
   smsOptIn: z.boolean().optional(),
 });
@@ -61,6 +64,13 @@ const productSchema = z.object({
   maxInstallments: z.number().int().min(1).max(120),
 });
 
+
+const existingLoanSchema = loanTermsSchema.extend({
+  memberId: z.string().min(1).max(64),
+  purpose: z.string().trim().min(2).max(200),
+  disbursedAt: z.string().refine(isValidIsoDate, 'Use a date like 2026-03-15'),
+  amountRepaid: z.number().int().min(0).max(5000000),
+});
 
 const collectInstallmentSchema = z.object({
   amount: z.number().int().positive().max(5000000),
@@ -120,6 +130,10 @@ export function createOperationsRouter() {
         return;
       }
       const user = req.authUser!;
+      if (parsed.data.savingsFromRecords && (parsed.data.initialSavings ?? 0) > 0 && !can(user, 'opening:enter')) {
+        res.status(403).json({ error: 'Only a branch manager or admin can enter savings brought over from paper records.' });
+        return;
+      }
       const db = getDb();
       const [samity] = await db.select().from(samities).where(eq(samities.id, parsed.data.samityId));
       if (!samity || !inScope(user, samity)) {
@@ -132,7 +146,8 @@ export function createOperationsRouter() {
           const [org] = await tx.select().from(organizations).where(eq(organizations.id, user.orgId));
           const prefix = org?.code.split('-')[0] || 'PRG';
           const today = todayIso();
-          const { initialSavings = 0, smsOptIn, ...fields } = parsed.data;
+          const { initialSavings = 0, savingsFromRecords = false, smsOptIn, ...fields } = parsed.data;
+          const opening = savingsFromRecords && initialSavings > 0;
           const [m] = await tx
             .insert(members)
             .values({
@@ -142,13 +157,15 @@ export function createOperationsRouter() {
               memberCode: `${prefix}-${await nextSeq(tx, user.orgId, 'MEM')}`,
               joinedAt: today,
               status: 'ACTIVE',
-              savingsBalance: initialSavings,
+              savingsBalance: opening ? 0 : initialSavings,
               smsOptIn: smsOptIn === false ? 0 : 1,
               ...fields,
             })
             .returning();
 
-          if (initialSavings > 0) {
+          if (opening) {
+            await postOpeningSavings(tx, user, m, initialSavings);
+          } else if (initialSavings > 0) {
             const receiptNo = await nextCode(tx, user.orgId, 'SAV');
             await tx.insert(savingsTransactions).values({
               id: makeId('sav'), orgId: user.orgId, branchId: m.branchId, memberId: m.id, type: 'DEPOSIT', amount: initialSavings,
@@ -161,7 +178,7 @@ export function createOperationsRouter() {
               [{ category: 'SAVINGS_DEPOSIT', description: `প্রাথমিক সঞ্চয় জমা: ${m.fullNameBn} (${m.memberCode})`, amount: initialSavings, memberId: m.id }],
             );
           }
-          await audit(req, 'member.create', 'member', m.id, { memberCode: m.memberCode, initialSavings }, { ex: tx });
+          await audit(req, 'member.create', 'member', m.id, { memberCode: m.memberCode, initialSavings, savingsFromRecords: opening }, { ex: tx });
           return m.id;
         });
         res.status(201).json({ member: presentMember((await findMember(db, memberId))!, user) });
@@ -226,6 +243,23 @@ export function createOperationsRouter() {
         .where(and(...conds))
         .orderBy(desc(loans.createdSeq));
       res.json({ loans: rows.map((r) => toLoan(r.loan)) });
+    }),
+  );
+
+  /** A loan disbursed on paper and still being repaid: brought over when the branch starts using Progoti. */
+  router.post(
+    '/loans/existing',
+    requirePermission('opening:enter'),
+    requireIdempotency,
+    ah(async (req, res) => {
+      const parsed = existingLoanSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid loan details', details: parsed.error.flatten() });
+        return;
+      }
+      const user = req.authUser!;
+      const result = await getDb().transaction((tx) => importExistingLoan(tx, req, user, parsed.data));
+      res.status(201).json(result);
     }),
   );
 

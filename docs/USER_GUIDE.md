@@ -66,6 +66,34 @@ Do this once, before the branch starts.
 2. Enter the largest amount a branch manager may approve for one member. This counts the new loan plus what the member still owes. Above it, an admin must approve.
 3. Press **Save**.
 
+### 2.5 Moving a branch from paper (branch manager or admin, once)
+A branch that already has members and running loans on paper enters them once, on the day it starts using Progoti. **No cash moves** while you do this: the day-close cash count only includes money that really changes hands.
+
+Before you start:
+- Count the branch's cash. That is the **opening cash** entered when the branch was set up (section 2.0 or 2.1).
+- Bring the samity registers, savings registers and every member's loan card.
+
+**For each member:**
+1. Register the member as usual (section 3.1).
+2. In **Initial Savings**, enter the savings balance from the paper register, and tick **Existing member: this is their savings from the paper records**. Without the tick, Progoti treats the amount as cash received today and the day's cash count will be wrong.
+
+**For each loan still being repaid:**
+1. Open **Loans** and press **Existing loan (from paper)**.
+2. Choose the member and the loan product, or **Other terms** for a loan that matches no product (enter its name, rate and weekly or monthly).
+3. Enter, from the loan card:
+   - the **amount disbursed** and the **number of installments**;
+   - the **date disbursed**;
+   - the **total repaid so far** (principal and service charge together);
+   - the purpose.
+4. Check the **installment** and **total payable** shown against the loan card. If they differ, the amount, rate or number of installments is wrong: correct it before saving.
+5. Press **Add loan**. Progoti rebuilds the schedule from the disbursement date and marks off what has been repaid, oldest installments first. If the member is behind, the loan shows as **Overdue** with the arrears, exactly as on paper.
+
+Fully repaid loans need not be entered. The loan shows **From paper** in the loan list and on the passbook; the dates of past repayments are not known, so the passbook shows them as one line, **Paid before (earlier records)**. From now on, collect on it like any other loan.
+
+**At the end of the first day,** close the day as usual (section 9): the cash counted should equal the opening cash plus that day's real collections, minus real payments.
+
+**A mistake?** Another manager or admin reverses it (section 8): type the receipt number of the savings (it starts **OPN-**) or the loan code into **Reverse by reference number** on the Ledger page. Then enter it again correctly.
+
 ---
 
 ## 3. Members
@@ -192,7 +220,7 @@ The ledger also shows every cash movement (the cash book): disbursements, collec
 Nothing in Progoti is ever edited or deleted. A mistake is cancelled by a **reversal**, which posts the opposite entry today and keeps both on record.
 
 1. Open **Ledger** and find the entry, for example by searching its receipt number.
-2. Press **Reverse** on its row.
+2. Press **Reverse** on its row. Or type the receipt number or loan code into **Reverse by reference number** and press **Find**.
 3. Read the summary and write the **reason** (required). Press **Confirm reversal**.
 4. The member gets an SMS, and a reprinted receipt shows **CANCELLED**.
 
@@ -201,6 +229,7 @@ Rules:
 - For a loan, reverse the **latest** collection first, then the one before it.
 - A **loan disbursement** can be reversed only after every collection on it has been reversed. The loan is then marked **Cancelled**; take the full amount back in cash.
 - If the day is already closed, the reversal is still posted, dated today. That is correct.
+- Savings and loans brought over from paper (section 2.5) are reversed the same way, by their **OPN-** number or loan code. No cash is involved; a paper loan can be reversed only while no collection made in Progoti stands on it.
 
 ---
 

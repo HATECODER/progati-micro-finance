@@ -5,6 +5,7 @@ import { api, useIdempotencyKey, type LoanPreview, type LoanProduct, type LoanTe
 import { LoanApplicationsPanel } from './LoanApplicationsPanel.tsx';
 import { COPY, formatBDT, formatDate, type Lang } from '../i18n.ts';
 import { LoanScheduleModal } from './LoanScheduleModal.tsx';
+import { ExistingLoanModal } from './ExistingLoanModal.tsx';
 import { ReceiptModal } from './ReceiptModal.tsx';
 
 interface LoansViewProps {
@@ -39,6 +40,8 @@ export function LoansView({
   const [submitting, setSubmitting] = useState(false);
   const [applicationsReload, setApplicationsReload] = useState(0);
   const canApply = user.role !== 'ACCOUNTANT';
+  const canEnterOpening = user.role === 'ADMIN' || user.role === 'BRANCH_MANAGER';
+  const [showExisting, setShowExisting] = useState(false);
   const [collectKey, rotateCollectKey] = useIdempotencyKey();
 
   const [receiptNo, setReceiptNo] = useState<string | null>(null);
@@ -245,17 +248,33 @@ export function LoansView({
           </div>
         </div>
 
-        {canApply && (
-          <button
-            type="button"
-            onClick={() => setShowDisburseModal(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F5E48] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#0B4A38]"
-          >
-            <Plus className="h-4 w-4" />
-            {t.applyLoan}
-          </button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {canEnterOpening && (
+            <button
+              type="button"
+              onClick={() => setShowExisting(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#0F5E48] px-4 py-2 text-sm font-medium text-[#0F5E48] transition hover:bg-[#EAF4F0]"
+            >
+              <Plus className="h-4 w-4" />
+              {lang === 'bn' ? 'চলমান ঋণ (কাগজ থেকে)' : 'Existing loan (from paper)'}
+            </button>
+          )}
+          {canApply && (
+            <button
+              type="button"
+              onClick={() => setShowDisburseModal(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F5E48] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#0B4A38]"
+            >
+              <Plus className="h-4 w-4" />
+              {t.applyLoan}
+            </button>
+          )}
+        </div>
       </div>
+
+      {showExisting && (
+        <ExistingLoanModal members={members} lang={lang} onClose={() => setShowExisting(false)} onSaved={onRefresh} onNotify={onNotify} />
+      )}
 
       <LoanApplicationsPanel lang={lang} user={user} reloadSignal={applicationsReload} onDisbursed={onRefresh} onNotify={onNotify} />
 
@@ -283,6 +302,14 @@ export function LoansView({
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2">
                         <span className="font-mono-num text-xs font-semibold text-[#0F5E48]">{loan.loanCode}</span>
+                        {loan.opening && (
+                          <span
+                            className="rounded bg-[#F3EEE2] px-1.5 py-0.5 text-[11px] font-medium text-[#7A5A12]"
+                            title={lang === 'bn' ? 'কাগজের খাতা থেকে আনা ঋণ' : 'Brought over from paper records'}
+                          >
+                            {lang === 'bn' ? 'কাগজ থেকে' : 'From paper'}
+                          </span>
+                        )}
                         <span
                           className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
                             loan.status === 'OVERDUE'

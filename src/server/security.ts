@@ -108,6 +108,8 @@ export const ROLE_PERMISSIONS = {
   'loan:approve': ['ADMIN', 'BRANCH_MANAGER'],
   'loan:disburse': ['ADMIN', 'BRANCH_MANAGER'],
   'loan:collect': ['ADMIN', 'BRANCH_MANAGER', 'FIELD_OFFICER'],
+  /** Enter balances brought over from paper records: a member's savings and running loans (no cash moves). */
+  'opening:enter': ['ADMIN', 'BRANCH_MANAGER'],
   'savings:deposit': ['ADMIN', 'BRANCH_MANAGER', 'FIELD_OFFICER', 'ACCOUNTANT'],
   'savings:withdraw': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],
   'ledger:entry': ['ADMIN', 'BRANCH_MANAGER', 'ACCOUNTANT'],

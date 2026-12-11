@@ -206,7 +206,10 @@ function LoanSection({ l, lang }: { l: PassbookLoan; lang: Lang }) {
         <h4 className="text-sm font-semibold">
           {bn ? 'ঋণ' : 'Loan'} {loan.loanCode} · {loan.productName}
         </h4>
-        <span className="text-xs font-medium">{bn ? statusBn : statusEn}</span>
+        <span className="text-xs font-medium">
+          {loan.opening && <span className="mr-2 font-normal text-[#5B6862]">{bn ? 'কাগজের খাতা থেকে আনা' : 'From paper records'} ·</span>}
+          {bn ? statusBn : statusEn}
+        </span>
       </div>
       {l.cancelled && (
         <p className="rounded border-2 border-[#B93815] px-2 py-1 text-xs font-bold text-[#B93815]">

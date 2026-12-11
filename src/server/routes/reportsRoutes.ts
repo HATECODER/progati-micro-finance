@@ -180,7 +180,10 @@ export function createReportsRouter() {
           b: savingsTransactions.branchId,
           dep: sql<number>`coalesce(sum(${savingsTransactions.amount}) filter (where ${savingsTransactions.type} = 'DEPOSIT'),0)::int`,
           wd: sql<number>`coalesce(sum(${savingsTransactions.amount}) filter (where ${savingsTransactions.type} = 'WITHDRAWAL'),0)::int`,
-        }).from(savingsTransactions).where(and(inArray(savingsTransactions.branchId, ids), between(savingsTransactions.transactedAt, from, to))).groupBy(savingsTransactions.branchId),
+        }).from(savingsTransactions)
+          // Opening balances brought over from paper are not deposits made in the period.
+          .where(and(inArray(savingsTransactions.branchId, ids), between(savingsTransactions.transactedAt, from, to), eq(savingsTransactions.opening, 0)))
+          .groupBy(savingsTransactions.branchId),
         db.select({ b: installmentCollections.branchId, v: sql<number>`coalesce(sum(${installmentCollections.amount}),0)::int` })
           .from(installmentCollections).where(and(inArray(installmentCollections.branchId, ids), between(installmentCollections.collectedAt, from, to))).groupBy(installmentCollections.branchId),
       ]);

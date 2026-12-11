@@ -118,6 +118,8 @@ export interface Loan {
   disbursedAt: string;
   nextDueDate: string;
   status: LoanStatus;
+  /** A running loan brought over from paper records (no cash paid out in Progoti). */
+  opening?: boolean;
 }
 
 export type LoanApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'DISBURSED';

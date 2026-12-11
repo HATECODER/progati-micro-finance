@@ -24,8 +24,11 @@ export const loanTermsSchema = z.object({
 
 export type LoanTermsInput = z.infer<typeof loanTermsSchema>;
 
-/** Resolve product or explicit terms into a concrete schedule (throws HttpError on invalid terms). */
-export async function resolveTerms(ex: Executor, user: AuthUser, t: LoanTermsInput) {
+/**
+ * Resolve product or explicit terms into a concrete schedule (throws HttpError on invalid terms).
+ * The first installment falls one interval after `startDate` (the disbursement date; default today).
+ */
+export async function resolveTerms(ex: Executor, user: AuthUser, t: LoanTermsInput, startDate = todayIso()) {
   let method: 'FLAT' | 'DECLINING';
   let rate: number;
   let frequency: 'WEEKLY' | 'MONTHLY';
@@ -50,8 +53,7 @@ export async function resolveTerms(ex: Executor, user: AuthUser, t: LoanTermsInp
     frequency = t.frequency;
     productName = t.productName;
   }
-  const today = todayIso();
-  const built = buildSchedule({ method, principal: t.principalAmount, rate, count: t.installmentCount, frequency, firstDueDate: addIntervals(today, frequency) });
+  const built = buildSchedule({ method, principal: t.principalAmount, rate, count: t.installmentCount, frequency, firstDueDate: addIntervals(startDate, frequency) });
   const warnings: string[] = [];
   if (built.effectiveRate > EFFECTIVE_RATE_WARNING) {
     warnings.push(`Effective annual rate ${built.effectiveRate}% is above ${EFFECTIVE_RATE_WARNING}% (the commonly cited MRA ceiling on a declining-balance basis — verify).`);
