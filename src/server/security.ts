@@ -130,6 +130,8 @@ export const ROLE_PERMISSIONS = {
   /** Change organization settings such as the manager approval limit. */
   'org:settings': ['ADMIN'],
   'user:manage': ['ADMIN', 'BRANCH_MANAGER'],
+  /** Read and triage the feedback staff send from the app. */
+  'feedback:review': ['ADMIN'],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type Permission = keyof typeof ROLE_PERMISSIONS;

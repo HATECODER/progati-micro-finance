@@ -24,6 +24,7 @@ Nobody can approve, disburse or cancel their own work: a second person must alwa
 3. **First sign-in:** you were given a temporary password. Progoti asks you to choose your own before anything else. Use at least 10 characters, and don't reuse the temporary one.
 4. To change your password later, press the **key icon** at the top right.
 5. Press the **sign-out icon** at the top right when you finish, especially on a shared computer. You are signed out on your own after 2 hours of inactivity.
+6. **Something wrong, unclear or missing?** Press **Feedback [মতামত]** at the top right, pick **Problem**, **Confusing** or **Wish**, write a line or two and press **Send**. Your name, role, branch and the page you are on are added for you. An admin reads every message in the **Feedback** tab, marks it **Seen** or **Done**, and can download the list as CSV for the weekly pilot review.
 
 ---
 
@@ -316,3 +317,4 @@ The **Dashboard** shows today's collection, total outstanding, savings, overdue 
 | A withdrawal is refused | The member must keep part of their savings while a loan runs. | Pay out at most the available amount shown. |
 | The sheet says *Offline* | No internet. | Press **Save offline**; it is sent when you're back online. |
 | Signed out suddenly | Inactive for 2 hours, or your role changed. | Sign in again. |
+| Anything else that is wrong or confusing | | Press **Feedback [মতামত]** and write what happened. |

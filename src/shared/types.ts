@@ -526,3 +526,21 @@ export interface BalanceSheetReport {
   asOf: string; assets: ReportLine[]; liabilities: ReportLine[]; equity: ReportLine[];
   totalAssets: number; totalLiabilities: number; totalEquity: number; balanced: boolean;
 }
+
+export type FeedbackKind = 'PROBLEM' | 'CONFUSING' | 'WISH';
+export type FeedbackStatus = 'NEW' | 'SEEN' | 'DONE';
+
+/** One piece of feedback sent from the app. */
+export interface FeedbackItem {
+  id: string;
+  branchId: string;
+  userId: string;
+  userName: string;
+  role: UserRole;
+  kind: FeedbackKind;
+  message: string;
+  page: string;
+  status: FeedbackStatus;
+  createdAt: string;
+  statusChangedAt: string | null;
+}

@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  MessageSquareText,
   Menu,
   PiggyBank,
   UserCog,
@@ -43,9 +44,10 @@ import { ChangePasswordView } from './client/components/ChangePasswordView.tsx';
 import { UsersView } from './client/components/UsersView.tsx';
 import { PeriodClosePanel } from './client/components/PeriodClosePanel.tsx';
 import { SetupView } from './client/components/SetupView.tsx';
+import { FeedbackButton, FeedbackReviewView } from './client/components/FeedbackView.tsx';
 import { flushQueue, isNetworkError, offlineQueue, sessionCache, sheetCache } from './client/offlineQueue.ts';
 
-type TabKey = 'dashboard' | 'collection' | 'members' | 'loans' | 'savings' | 'ledger' | 'reports' | 'org' | 'users';
+type TabKey = 'dashboard' | 'collection' | 'members' | 'loans' | 'savings' | 'ledger' | 'reports' | 'org' | 'users' | 'feedback';
 
 export function App() {
   const [lang, setLang] = useState<Lang>('bn');
@@ -219,7 +221,9 @@ export function App() {
     ...(user && (user.role === 'ADMIN' || user.role === 'BRANCH_MANAGER')
       ? [{ key: 'users' as const, label: lang === 'bn' ? 'কর্মী' : 'Staff', icon: UserCog }]
       : []),
+    ...(user?.role === 'ADMIN' ? [{ key: 'feedback' as const, label: lang === 'bn' ? 'মতামত' : 'Feedback', icon: MessageSquareText }] : []),
   ];
+  const pageLabels = Object.fromEntries(navItems.map((n) => [n.key, n.label])) as Record<string, string>;
 
   if (!loading && !user && publicConfig?.needsSetup) {
     return (
@@ -385,6 +389,7 @@ export function App() {
               <Globe className="h-3.5 w-3.5 text-[#0F5E48]" />
               {lang === 'bn' ? 'EN' : 'বাংলা'}
             </button>
+            <FeedbackButton lang={lang} page={activeTab} pageLabel={pageLabels[activeTab] ?? activeTab} onNotify={notify} />
             <a
               href="/manual-bn.html"
               target="_blank"
@@ -510,6 +515,10 @@ export function App() {
           {activeTab === 'org' && user && (user.role === 'ADMIN' || user.role === 'BRANCH_MANAGER') && <SmsLogPanel lang={lang} />}
           {activeTab === 'users' && user && (user.role === 'ADMIN' || user.role === 'BRANCH_MANAGER') && (
             <UsersView lang={lang} currentUser={user} branches={branches} onNotify={notify} />
+          )}
+
+          {activeTab === 'feedback' && user?.role === 'ADMIN' && (
+            <FeedbackReviewView lang={lang} branches={branches} pageLabels={pageLabels} onNotify={notify} />
           )}
         </main>
       </div>

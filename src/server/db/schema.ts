@@ -575,3 +575,30 @@ export const smsOutbox = pgTable(
   },
   (t) => [index('sms_outbox_status_idx').on(t.status, t.seq), index('sms_outbox_org_idx').on(t.orgId, t.seq)],
 );
+
+/** Feedback from staff during the pilot: a problem, something confusing, or a wish. Reviewed by an admin. */
+export const feedback = pgTable(
+  'feedback',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull().references(() => organizations.id),
+    branchId: text('branch_id').notNull(),
+    userId: text('user_id').notNull(),
+    userName: text('user_name').notNull(),
+    role: text('role').notNull(),
+    kind: text('kind').$type<'PROBLEM' | 'CONFUSING' | 'WISH'>().notNull(),
+    message: text('message').notNull(),
+    /** The screen the person was on when they wrote it. */
+    page: text('page').notNull(),
+    status: text('status').$type<'NEW' | 'SEEN' | 'DONE'>().notNull().default('NEW'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    statusChangedAt: timestamp('status_changed_at', { withTimezone: true, mode: 'string' }),
+    statusChangedBy: text('status_changed_by'),
+    seq: integer('seq').generatedAlwaysAsIdentity(),
+  },
+  (t) => [
+    index('feedback_org_idx').on(t.orgId, t.seq),
+    check('feedback_kind', sql`${t.kind} in ('PROBLEM', 'CONFUSING', 'WISH')`),
+    check('feedback_status', sql`${t.status} in ('NEW', 'SEEN', 'DONE')`),
+  ],
+);

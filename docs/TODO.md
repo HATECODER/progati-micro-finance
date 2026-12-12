@@ -21,7 +21,7 @@ Day-to-day work already in place: members, loan applications and approval, disbu
 
 - [ ] Run Progoti alongside the paper registers for the first 2 weeks. At each day close, the cash count must match both.
 - [ ] Each week, ask each role three questions: what took too long, what was confusing, and what did you still have to do on paper?
-- [ ] Keep a simple feedback list (date, who, what happened, how often). Fix blockers within a few days; keep wishes for later.
+- [ ] Keep a simple feedback list (date, who, what happened, how often). Fix blockers within a few days; keep wishes for later. *Built in: staff press **মতামত / Feedback** in the header; the admin's **Feedback** tab lists it (who, role, branch, page), marks items seen or done, and downloads CSV.*
 
 ## 3. Wait for feedback (do not build yet)
 

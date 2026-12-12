@@ -14,6 +14,7 @@ import { createUserRouter } from './src/server/routes/userRoutes.ts';
 import { createLoanApplicationRouter } from './src/server/routes/loanApplicationRoutes.ts';
 import { createReversalRouter } from './src/server/routes/reversalRoutes.ts';
 import { createPeriodCloseRouter } from './src/server/routes/periodCloseRoutes.ts';
+import { createFeedbackRouter } from './src/server/routes/feedbackRoutes.ts';
 import { closeDb, dbDriver, initDb, pingDb } from './src/server/db/client.ts';
 import { HttpError } from './src/server/db/util.ts';
 import { startJobs } from './src/server/jobs.ts';
@@ -90,6 +91,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api', createPeriodCloseRouter());
   app.use('/api', createFinanceAndPlatformRouter());
   app.use('/api', createReportsRouter());
+  app.use('/api', createFeedbackRouter());
   app.use('/api', createFieldRouter());
 
   app.use('/api', (_req, res) => {

@@ -9,6 +9,9 @@ import type {
   MonthClose,
   MonthClosePreview,
   DashboardSummary,
+  FeedbackItem,
+  FeedbackKind,
+  FeedbackStatus,
   LedgerEntry,
   Loan,
   LoanApplication,
@@ -486,6 +489,13 @@ export const api = {
 
   // ---------- First-time setup ----------
   runSetup: (payload: SetupPayload) => request<{ ok: boolean; email: string }>('/api/public/setup', { method: 'POST', body: JSON.stringify(payload) }),
+
+  // ---------- Feedback from staff ----------
+  sendFeedback: (payload: { kind: FeedbackKind; message: string; page: string }) =>
+    request<{ feedback: FeedbackItem }>('/api/feedback', { method: 'POST', body: JSON.stringify(payload) }),
+  getFeedback: () => request<{ feedback: FeedbackItem[] }>('/api/feedback'),
+  setFeedbackStatus: (id: string, status: FeedbackStatus) =>
+    request<{ feedback: FeedbackItem }>(`/api/feedback/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
 
   // ---------- Branches and loan products (admin) ----------
   createBranch: (payload: BranchPayload) => request<{ branch: Branch }>('/api/org/branches', { method: 'POST', body: JSON.stringify(payload) }),
