@@ -60,9 +60,10 @@ You need a computer with **Docker Desktop** and a copy of this repository. The c
    ```powershell
    $env:RESTORE_DATABASE_URL = "postgresql://...restore_test?sslmode=require"
    $env:BACKUP_PASSPHRASE    = "your passphrase"
-   docker run --rm -v "${PWD}:/work" -w /work -e RESTORE_DATABASE_URL -e BACKUP_PASSPHRASE postgres:17 `
+   docker run --rm -v "${PWD}:/work" -w /work -e RESTORE_DATABASE_URL -e BACKUP_PASSPHRASE postgres:18 `
      bash -c "apt-get update -qq && apt-get install -y -qq gnupg >/dev/null && bash scripts/restore.sh progoti-2026-12-11_2330.dump.gpg"
    ```
+   Use the image that matches your Postgres version (`postgres:18` here; `postgres:17` if Neon shows 17).
 4. **Check the result.** It prints a table with the number of organizations, branches, members, loans, journal entries and the last posting date. It ends with:
    ```
    NOTICE:  backup check ok: books balance (… debit = … credit)

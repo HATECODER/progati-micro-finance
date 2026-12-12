@@ -204,3 +204,34 @@ describe('running loans brought over from paper', () => {
     await assertBooksBalance();
   });
 });
+
+describe('closing entry from paper records', () => {
+  const setPaper = (open: unknown, token: string, branch = 'br-mirpur') =>
+    api.call(`/api/org/branches/${branch}/paper-entry`, { method: 'PATCH', token, body: { open } });
+
+  test('only an admin of the same organization can switch it', async () => {
+    assert.equal((await setPaper(false, manager)).status, 403);
+    assert.equal((await setPaper(false, otherOrg)).status, 404);
+    assert.equal((await setPaper('no', admin)).status, 400);
+  });
+
+  test('once closed, no opening savings or running loans; ordinary work goes on', async () => {
+    const m = (await newMember({ savings: 0 })).data.member;
+    const closed = await setPaper(false, admin);
+    assert.equal(closed.status, 200, JSON.stringify(closed.data));
+    assert.equal(closed.data.branch.paperEntryOpen, 0);
+    try {
+      const sav = await newMember({ savings: 900, fromRecords: true });
+      assert.equal(sav.status, 409, JSON.stringify(sav.data));
+      const loan = await post('/api/loans/existing', existingLoan(m.id), manager);
+      assert.equal(loan.status, 409, JSON.stringify(loan.data));
+      assert.equal((await newMember({ savings: 300 })).status, 201, 'a normal registration with cash still works');
+      await assertBooksBalance();
+    } finally {
+      assert.equal((await setPaper(true, admin)).status, 200);
+    }
+    assert.equal((await newMember({ savings: 900, fromRecords: true })).status, 201, 'reopened');
+    const audit = (await api.call('/api/audit?limit=50', { token: admin })).data.entries.map((e: any) => e.action);
+    assert.ok(audit.includes('branch.paper_entry_close') && audit.includes('branch.paper_entry_open'));
+  });
+});

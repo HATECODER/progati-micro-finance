@@ -199,6 +199,9 @@ export function App() {
   const t = COPY[lang];
 
   const canAddSamity = user?.role === 'ADMIN' || user?.role === 'BRANCH_MANAGER';
+  // Managers and admins bring over paper records, only for branches whose paper entry is still open.
+  const canEnterOpening = user?.role === 'ADMIN' || user?.role === 'BRANCH_MANAGER';
+  const paperEntryBranchIds = branches.filter((b) => b.paperEntryOpen === 1).map((b) => b.id);
   const goToSamities = () => {
     setActiveTab('org');
     setTimeout(() => document.getElementById('samities')?.scrollIntoView({ behavior: 'smooth' }), 50);
@@ -439,7 +442,7 @@ export function App() {
 
           {activeTab === 'members' && (
             <MembersView
-              canEnterOpening={user?.role === 'ADMIN' || user?.role === 'BRANCH_MANAGER'}
+              paperEntryBranchIds={canEnterOpening ? paperEntryBranchIds : []}
               members={members}
               samities={samities}
               lang={lang}
@@ -452,6 +455,7 @@ export function App() {
           {activeTab === 'loans' && user && (
             <LoansView
               user={user}
+              paperEntryBranchIds={canEnterOpening ? paperEntryBranchIds : []}
               loans={loans}
               members={members}
               samities={samities}

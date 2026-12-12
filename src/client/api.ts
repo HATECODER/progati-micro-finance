@@ -489,6 +489,8 @@ export const api = {
 
   // ---------- Branches and loan products (admin) ----------
   createBranch: (payload: BranchPayload) => request<{ branch: Branch }>('/api/org/branches', { method: 'POST', body: JSON.stringify(payload) }),
+  setPaperEntry: (branchId: string, open: boolean) =>
+    request<{ branch: Branch }>(`/api/org/branches/${encodeURIComponent(branchId)}/paper-entry`, { method: 'PATCH', body: JSON.stringify({ open }) }),
   createLoanProduct: (payload: LoanProductPayload) =>
     request<{ product: LoanProduct }>('/api/loan-products', { method: 'POST', body: JSON.stringify(payload) }),
   updateLoanProduct: (id: string, changes: Partial<LoanProductPayload> & { active?: boolean }) =>

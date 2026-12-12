@@ -85,6 +85,13 @@
       "when": 1797007407600,
       "tag": "0011_opening_balances",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797096372490,
+      "tag": "0012_branch_paper_entry",
+      "breakpoints": true
     }
   ]
 }

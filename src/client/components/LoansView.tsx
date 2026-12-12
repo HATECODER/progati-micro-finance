@@ -10,6 +10,8 @@ import { ReceiptModal } from './ReceiptModal.tsx';
 
 interface LoansViewProps {
   user: AuthUser;
+  /** Branches where this user may still bring over running loans from paper (managers and admins). */
+  paperEntryBranchIds: string[];
   loans: Loan[];
   members: Member[];
   samities: Samity[];
@@ -21,6 +23,7 @@ interface LoansViewProps {
 
 export function LoansView({
   user,
+  paperEntryBranchIds,
   loans,
   members,
   samities,
@@ -40,7 +43,7 @@ export function LoansView({
   const [submitting, setSubmitting] = useState(false);
   const [applicationsReload, setApplicationsReload] = useState(0);
   const canApply = user.role !== 'ACCOUNTANT';
-  const canEnterOpening = user.role === 'ADMIN' || user.role === 'BRANCH_MANAGER';
+  const canEnterOpening = paperEntryBranchIds.length > 0;
   const [showExisting, setShowExisting] = useState(false);
   const [collectKey, rotateCollectKey] = useIdempotencyKey();
 
@@ -273,7 +276,7 @@ export function LoansView({
       </div>
 
       {showExisting && (
-        <ExistingLoanModal members={members} lang={lang} onClose={() => setShowExisting(false)} onSaved={onRefresh} onNotify={onNotify} />
+        <ExistingLoanModal members={members.filter((m) => paperEntryBranchIds.includes(m.branchId))} lang={lang} onClose={() => setShowExisting(false)} onSaved={onRefresh} onNotify={onNotify} />
       )}
 
       <LoanApplicationsPanel lang={lang} user={user} reloadSignal={applicationsReload} onDisbursed={onRefresh} onNotify={onNotify} />

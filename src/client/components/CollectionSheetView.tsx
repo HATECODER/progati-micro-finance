@@ -173,6 +173,10 @@ export function CollectionSheetView({ userId, samities, role, lang, onRefresh, o
   const inputCls =
     'font-mono-num w-24 rounded border border-[#DCE2DA] px-2 py-1 text-right text-sm outline-none focus:border-[#0F5E48] disabled:bg-[#F6F7F4]';
 
+  // Larger on phones (16px text also stops the browser zooming in on focus).
+  const phoneInputCls =
+    'font-mono-num w-32 rounded-lg border border-[#DCE2DA] bg-white px-3 py-2 text-right text-base outline-none focus:border-[#0F5E48] disabled:bg-[#F6F7F4]';
+
   if (samities.length === 0) return <NoSamityNotice lang={lang} onGoToSamities={onGoToSamities} />;
 
   return (
@@ -300,7 +304,85 @@ export function CollectionSheetView({ userId, samities, role, lang, onRefresh, o
               )}
             </p>
           </div>
-          <div className="overflow-x-auto">
+          {/* Phones: one card per member, so nothing needs a sideways scroll. The table below is for wider screens and print. */}
+          <ul className="divide-y divide-[#E7ECE6] sm:hidden print:hidden">
+            {sheet.rows.map((r) => {
+              const lines = r.loans.length ? r.loans : [null];
+              const savingsKey = rowKey(r.member.id, lines[0]?.id);
+              return (
+                <li key={r.member.id} className="space-y-2 p-4">
+                  <div>
+                    <p className="font-medium text-[#18221E]">{bn ? r.member.fullNameBn : r.member.fullName}</p>
+                    <p className="font-mono-num text-[11px] text-[#5B6862]">
+                      {r.member.memberCode} · {bn ? 'সঞ্চয়' : 'Savings'} {formatBDT(r.member.savingsBalance, lang)}
+                    </p>
+                  </div>
+                  {r.loans.map((l) => {
+                    const key = rowKey(r.member.id, l.id);
+                    return (
+                      <div key={key} className="rounded-lg bg-[#FAFBF9] p-2.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span>
+                            <span className="font-mono-num font-semibold text-[#0F5E48]">{l.loanCode}</span>
+                            {l.status === 'OVERDUE' && (
+                              <span className="ml-1 rounded bg-[#FDECE8] px-1 text-[10px] text-[#B93815]">{bn ? 'খেলাপি' : 'Overdue'}</span>
+                            )}
+                          </span>
+                          <span className="text-[#5B6862]">
+                            {bn ? 'আদায়যোগ্য' : 'Due'} <span className="font-mono-num font-semibold text-[#18221E]">{formatBDT(l.dueNow, lang)}</span>
+                          </span>
+                        </div>
+                        <p className="font-mono-num mt-1 text-[11px] text-[#5B6862]">
+                          {bn ? 'কিস্তি' : 'Inst.'} {formatBDT(l.installmentAmount, lang)}
+                          {l.arrears > 0 && (
+                            <span className="text-[#B93815]">
+                              {' '}· {bn ? 'বকেয়া' : 'Arrears'} {formatBDT(l.arrears, lang)}
+                            </span>
+                          )}{' '}
+                          · {bn ? 'স্থিতি' : 'Outstanding'} {formatBDT(l.outstanding, lang)}
+                        </p>
+                        <label className="mt-2 flex items-center justify-between gap-3 text-sm text-[#18221E]">
+                          {bn ? 'ঋণ আদায়' : 'Loan paid'}
+                          <input
+                            type="number"
+                            min="0"
+                            max={l.outstanding}
+                            inputMode="numeric"
+                            disabled={!canCollect}
+                            value={amounts[key]?.loan ?? ''}
+                            onChange={(e) => setAmount(key, 'loan', e.target.value)}
+                            className={phoneInputCls}
+                          />
+                        </label>
+                      </div>
+                    );
+                  })}
+                  <label className="flex items-center justify-between gap-3 px-2.5 text-sm text-[#18221E]">
+                    {bn ? 'সঞ্চয় জমা' : 'Savings'}
+                    <input
+                      type="number"
+                      min="0"
+                      inputMode="numeric"
+                      disabled={!canCollect}
+                      value={amounts[savingsKey]?.savings ?? ''}
+                      onChange={(e) => setAmount(savingsKey, 'savings', e.target.value)}
+                      className={phoneInputCls}
+                    />
+                  </label>
+                </li>
+              );
+            })}
+            <li className="flex items-center justify-between bg-[#FAFBF9] p-4 text-sm font-semibold">
+              <span>{bn ? 'মোট আদায়' : 'Total collected'}</span>
+              <span className="font-mono-num text-right">
+                <span className="block text-[11px] font-normal text-[#5B6862]">
+                  {bn ? 'ঋণ' : 'Loan'} {formatBDT(enteredLoan, lang)} · {bn ? 'সঞ্চয়' : 'Savings'} {formatBDT(enteredSavings, lang)}
+                </span>
+                <span className="text-[#0F5E48]">{formatBDT(enteredLoan + enteredSavings, lang)}</span>
+              </span>
+            </li>
+          </ul>
+          <div className="hidden overflow-x-auto sm:block print:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[#E7ECE6] bg-[#FAFBF9] text-xs text-[#5B6862]">

@@ -94,6 +94,8 @@ Fully repaid loans need not be entered. The loan shows **From paper** in the loa
 
 **At the end of the first day,** close the day as usual (section 9): the cash counted should equal the opening cash plus that day's real collections, minus real payments.
 
+**When the branch has finished,** an admin closes **Paper entry** for that branch on the Organization page (**Samities & Org → Branches → Close**). After that the **Existing member** tick and the **Existing loan (from paper)** button no longer appear for the branch, and the server refuses such entries, so nobody can later add savings or loans that no cash stands behind. An admin can **Reopen** it if a forgotten register turns up. Both are recorded in the audit log.
+
 **A mistake?** Another manager or admin reverses it (section 8): type the receipt number of the savings (it starts **OPN-**) or the loan code into **Reverse by reference number** on the Ledger page. Then enter it again correctly.
 
 ---
@@ -175,6 +177,8 @@ This is the main daily job. One sheet covers everything collected at one samity 
 5. Going somewhere without signal? Open the sheet while online; Progoti keeps a copy on the phone, which you can see offline.
 
 ### 5.2 At the meeting
+On a phone the sheet shows one card per member, with a **Loan paid** box for each loan and a **Savings** box; on a computer or a printout it is a table. Both work the same way.
+
 1. For each member, the **loan** column is already filled with the amount due today.
    - If they pay a different amount, change it.
    - If they pay nothing, clear it.

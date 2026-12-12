@@ -46,6 +46,11 @@ export const branches = pgTable('branches', {
   nameBn: text('name_bn').notNull(),
   code: text('code').notNull(),
   district: text('district').notNull(),
+  /**
+   * 1 while the branch is still bringing over its paper registers (existing members' savings and running loans).
+   * An admin closes it once that is done; after that no more opening balances can be entered for the branch.
+   */
+  paperEntryOpen: integer('paper_entry_open').notNull().default(1),
 }, (t) => [uniqueIndex('branches_org_code_uq').on(t.orgId, t.code)]);
 
 export const samities = pgTable(

@@ -277,6 +277,35 @@ export function createAuthAndOrgRouter() {
     }),
   );
 
+  /** Open or close entry from paper records (existing members' savings, running loans) for one branch (admin). */
+  router.patch(
+    '/org/branches/:id/paper-entry',
+    requirePermission('org:settings'),
+    ah(async (req, res) => {
+      const parsed = z.object({ open: z.boolean() }).strict().safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Send { open: true | false }' });
+        return;
+      }
+      const user = req.authUser!;
+      const open = parsed.data.open ? 1 : 0;
+      const branch = await getDb().transaction(async (tx) => {
+        const [row] = await tx
+          .update(branches)
+          .set({ paperEntryOpen: open })
+          .where(and(eq(branches.id, req.params.id), eq(branches.orgId, user.orgId)))
+          .returning();
+        if (row) await audit(req, open ? 'branch.paper_entry_open' : 'branch.paper_entry_close', 'branch', row.id, { code: row.code }, { ex: tx });
+        return row;
+      });
+      if (!branch) {
+        res.status(404).json({ error: 'Branch not found' });
+        return;
+      }
+      res.json({ branch });
+    }),
+  );
+
   /** Organization settings an admin may change. Every change is audited with the old and new value. */
   router.patch(
     '/org/settings',

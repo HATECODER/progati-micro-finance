@@ -1,0 +1,1 @@
+ALTER TABLE "branches" ADD COLUMN "paper_entry_open" integer DEFAULT 1 NOT NULL;

@@ -14,7 +14,7 @@
 import type express from 'express';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '../db/client.ts';
-import { accounts, journalEntries, journalLines, loanInstallments, loans, members, savingsTransactions } from '../db/schema.ts';
+import { accounts, branches, journalEntries, journalLines, loanInstallments, loans, members, savingsTransactions } from '../db/schema.ts';
 import { HttpError, makeId, nextCode, nextSeq } from '../db/util.ts';
 import { postJournal, type AccountCode, type JournalLineInput } from '../accounting.ts';
 import { audit } from '../audit.ts';
@@ -29,8 +29,17 @@ export const OPENING_SOURCE = 'opening';
 
 type MemberRow = typeof members.$inferSelect;
 
+/** Opening balances may only be entered while the branch's paper-records entry is open (see branches.paperEntryOpen). */
+export async function assertPaperEntryOpen(tx: Tx, branchId: string) {
+  const [branch] = await tx.select({ open: branches.paperEntryOpen }).from(branches).where(eq(branches.id, branchId));
+  if (!branch || branch.open !== 1) {
+    throw new HttpError(409, 'Entry from paper records is closed for this branch. An admin can reopen it on the Organization page.');
+  }
+}
+
 /** Savings the member already had on paper. The caller has just created (or locked) the member row. */
 export async function postOpeningSavings(tx: Tx, user: AuthUser, member: MemberRow, amount: number) {
+  await assertPaperEntryOpen(tx, member.branchId);
   const today = todayIso();
   const receiptNo = await nextCode(tx, user.orgId, 'OPN');
   const [row] = await tx
@@ -68,6 +77,7 @@ export async function importExistingLoan(tx: Tx, req: express.Request, user: Aut
   const [member] = await tx.select().from(members).where(and(eq(members.id, input.memberId), eq(members.orgId, user.orgId))).for('update');
   if (!member || (user.role !== 'ADMIN' && member.branchId !== user.branchId)) throw new HttpError(404, 'Member not found');
   if (member.status !== 'ACTIVE') throw new HttpError(409, 'The member is not ACTIVE.');
+  await assertPaperEntryOpen(tx, member.branchId);
 
   const t = await resolveTerms(tx, user, input, input.disbursedAt);
   if (input.amountRepaid >= t.totalPayable) {

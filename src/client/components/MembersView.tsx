@@ -7,8 +7,8 @@ import { NoSamityNotice } from './NoSamityNotice.tsx';
 import { PassbookModal } from './PassbookModal.tsx';
 
 interface MembersViewProps {
-  /** Managers and admins may enter savings brought over from paper records. */
-  canEnterOpening?: boolean;
+  /** Branches where this user may still enter savings brought over from paper records (managers and admins). */
+  paperEntryBranchIds?: string[];
   members: Member[];
   samities: Samity[];
   lang: Lang;
@@ -18,7 +18,7 @@ interface MembersViewProps {
   onGoToSamities?: () => void;
 }
 
-export function MembersView({ canEnterOpening = false, members, samities, lang, onRefresh, onNotify, onGoToSamities }: MembersViewProps) {
+export function MembersView({ paperEntryBranchIds = [], members, samities, lang, onRefresh, onNotify, onGoToSamities }: MembersViewProps) {
   const t = COPY[lang];
   const [search, setSearch] = useState('');
   const [samityFilter, setSamityFilter] = useState('ALL');
@@ -56,6 +56,9 @@ export function MembersView({ canEnterOpening = false, members, samities, lang, 
     }
     return true;
   });
+
+  const selectedSamity = samities.find((s) => s.id === (form.samityId || samities[0]?.id));
+  const canEnterOpening = !!selectedSamity && paperEntryBranchIds.includes(selectedSamity.branchId);
 
   async function handleCreateMember(e: React.FormEvent) {
     e.preventDefault();
@@ -385,7 +388,7 @@ export function MembersView({ canEnterOpening = false, members, samities, lang, 
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#5B6862]">
-                    {form.savingsFromRecords
+                    {canEnterOpening && form.savingsFromRecords
                       ? lang === 'bn' ? 'আগের সঞ্চয় স্থিতি (৳)' : 'Savings balance on paper (৳)'
                       : lang === 'bn' ? 'প্রাথমিক সঞ্চয় (৳)' : 'Initial Savings (৳)'}
                   </label>

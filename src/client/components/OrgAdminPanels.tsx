@@ -57,6 +57,37 @@ export function BranchesPanel({ branches, canEdit, lang, onRefresh, onNotify }: 
     }
   }
 
+  const [toggling, setToggling] = useState<string | null>(null);
+
+  async function togglePaperEntry(b: Branch) {
+    const open = b.paperEntryOpen !== 1;
+    const name = bn ? b.nameBn : b.name;
+    if (
+      !open &&
+      !window.confirm(
+        bn
+          ? `${name}: কাগজের খাতা থেকে সব পুরনো সঞ্চয় ও চলমান ঋণ তোলা শেষ? বন্ধ করলে এই শাখায় আর "পুরনো সদস্য" সঞ্চয় বা "চলমান ঋণ (কাগজ থেকে)" যোগ করা যাবে না। দরকার হলে আবার খোলা যাবে।`
+          : `${name}: have all savings and running loans from the paper registers been entered? Once closed, no more "existing member" savings or "existing loan (from paper)" can be added for this branch. You can reopen it if needed.`,
+      )
+    ) {
+      return;
+    }
+    setToggling(b.id);
+    try {
+      await api.setPaperEntry(b.id, open);
+      await onRefresh();
+      onNotify(
+        bn
+          ? `${name}: কাগজ থেকে এন্ট্রি ${open ? 'খোলা হয়েছে' : 'বন্ধ হয়েছে'}।`
+          : `${name}: entry from paper records ${open ? 'reopened' : 'closed'}.`,
+      );
+    } catch (err) {
+      onNotify(errorText(err, 'Failed to change paper entry'), true);
+    } finally {
+      setToggling(null);
+    }
+  }
+
   return (
     <div className="rounded-xl border border-[#DCE2DA] bg-white p-6">
       <div className="mb-3 flex items-center justify-between">
@@ -73,11 +104,25 @@ export function BranchesPanel({ branches, canEdit, lang, onRefresh, onNotify }: 
       </div>
       <div className="divide-y divide-[#EEF1EC] text-sm">
         {branches.map((b) => (
-          <div key={b.id} className="flex items-center justify-between py-2">
-            <span className="font-medium text-[#18221E]">{bn ? b.nameBn : b.name}</span>
-            <span className="font-mono-num text-xs text-[#5B6862]">
-              {b.code} · {b.district}
-            </span>
+          <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div>
+              <span className="font-medium text-[#18221E]">{bn ? b.nameBn : b.name}</span>
+              <span className="font-mono-num ml-2 text-xs text-[#5B6862]">
+                {b.code} · {b.district}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <span className={b.paperEntryOpen === 1 ? 'rounded-full bg-[#FFF6DB] px-2 py-0.5 text-[#7A5A00]' : 'rounded-full bg-[#EEF1EC] px-2 py-0.5 text-[#5B6862]'}>
+                {b.paperEntryOpen === 1
+                  ? bn ? 'কাগজ থেকে এন্ট্রি: খোলা' : 'Paper entry: open'
+                  : bn ? 'কাগজ থেকে এন্ট্রি: বন্ধ' : 'Paper entry: closed'}
+              </span>
+              {canEdit && (
+                <button type="button" disabled={toggling === b.id} onClick={() => togglePaperEntry(b)} className="rounded-md border border-[#DCE2DA] px-2 py-1 font-medium text-[#0F5E48] hover:bg-[#FAFBF9] disabled:opacity-50">
+                  {b.paperEntryOpen === 1 ? (bn ? 'বন্ধ করুন' : 'Close') : bn ? 'আবার খুলুন' : 'Reopen'}
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>

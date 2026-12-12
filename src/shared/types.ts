@@ -25,6 +25,8 @@ export interface Branch {
   nameBn: string;
   code: string;
   district: string;
+  /** 1 while existing members' savings and running loans can still be brought over from paper; 0 once closed. */
+  paperEntryOpen: number;
 }
 
 export interface Samity {
